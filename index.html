@@ -182,6 +182,15 @@
       transition: 0.15s ease;
     }
 
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      font-size: 12px;
+      width: 100%;
+    }
+
     .btn-primary {
       background: var(--accent);
       color: #06131f;
@@ -251,7 +260,6 @@
       gap: 8px;
     }
 
-    /* Jangan pakai display:none agar Chrome Android tetap decode video */
     #video {
       position: fixed;
       right: 0;
@@ -280,17 +288,19 @@
     </section>
 
     <aside class="controls">
-      <div class="status" id="status">Siap. Pilih file video atau guide screenshot.</div>
+      <div class="status" id="status">HTML termuat — menunggu JavaScript...</div>
 
       <div class="group">
         <label>Pilih Video Wallpaper</label>
-        <input class="file-direct" type="file" id="videoInput" accept="video/*" />
+        <input class="file-direct" type="file" id="videoInput" accept="video/*" onchange="window.__checkInputs && window.__checkInputs(false)" />
       </div>
 
       <div class="group">
         <label>Pilih Guide Screenshot (Opsional)</label>
-        <input class="file-direct" type="file" id="guideInput" accept="image/*" />
+        <input class="file-direct" type="file" id="guideInput" accept="image/*" onchange="window.__checkInputs && window.__checkInputs(false)" />
       </div>
+
+      <button type="button" class="btn btn-secondary" id="reloadFilesBtn" onclick="window.__checkInputs && window.__checkInputs(true)">Muat Ulang File Terpilih</button>
 
       <div class="toggle-row" id="guideToggleRow" style="display:none;">
         <span>Tampilkan Guide (hilang saat export)</span>
@@ -377,314 +387,274 @@
 
   <video id="video" playsinline webkit-playsinline muted loop preload="auto"></video>
 
+  <!-- Script 1: Penangkap error terpisah supaya error di script utama selalu terlihat -->
   <script>
-    var statusEl = document.getElementById('status');
-
-    function setStatus(msg, isError) {
-      statusEl.textContent = msg;
-      if (isError) statusEl.classList.add('error');
-      else statusEl.classList.remove('error');
-    }
-
-    window.addEventListener('error', function (e) {
-      setStatus('JS Error: ' + (e.message || 'Unknown error'), true);
-    });
-
-    window.addEventListener('unhandledrejection', function (e) {
-      var reason = e.reason;
-      var msg = reason && (reason.message || String(reason));
-      setStatus('Error: ' + (msg || 'Unknown error'), true);
-    });
-
-    var previewArea = document.getElementById('previewArea');
-    var stage = document.getElementById('stage');
-    var canvas = document.getElementById('canvas');
-    var ctx = canvas.getContext('2d', { alpha: false });
-    var guideOverlay = document.getElementById('guideOverlay');
-    var video = document.getElementById('video');
-    var placeholder = document.getElementById('placeholder');
-    var exportBtn = document.getElementById('exportBtn');
-    var cancelBtn = document.getElementById('cancelBtn');
-    var progressWrap = document.getElementById('progressWrap');
-    var progressBar = document.getElementById('progressBar');
-    var fpsSelect = document.getElementById('fpsSelect');
-    var videoInput = document.getElementById('videoInput');
-    var guideInput = document.getElementById('guideInput');
-
-    var blurCanvas = document.createElement('canvas');
-    var blurCtx = blurCanvas.getContext('2d', { alpha: false });
-
-    var guideLoaded = false;
-    var guideW = 0;
-    var guideH = 0;
-    var isExporting = false;
-    var cancelRequested = false;
-    var hasVideo = false;
-    var videoObjectUrl = null;
-    var guideObjectUrl = null;
-    var videoLoadToken = 0;
-
-    var inputs = {
-      dockWidth: document.getElementById('dockWidth'),
-      dockHeight: document.getElementById('dockHeight'),
-      dockBottom: document.getElementById('dockBottom'),
-      dockRadius: document.getElementById('dockRadius'),
-      glassBlur: document.getElementById('glassBlur'),
-      glassOpacity: document.getElementById('glassOpacity'),
-      glassBorder: document.getElementById('glassBorder'),
-      glassBright: document.getElementById('glassBright'),
-      glassSat: document.getElementById('glassSat'),
-      showGuide: document.getElementById('showGuide'),
-      matchGuideRatio: document.getElementById('matchGuideRatio')
-    };
-
-    var labels = {
-      valWidth: function () { return inputs.dockWidth.value + '%'; },
-      valHeight: function () { return inputs.dockHeight.value + '%'; },
-      valBottom: function () { return inputs.dockBottom.value + '%'; },
-      valRadius: function () { return inputs.dockRadius.value + 'px'; },
-      valBlur: function () { return inputs.glassBlur.value + 'px'; },
-      valOpacity: function () { return inputs.glassOpacity.value + '%'; },
-      valBorder: function () { return inputs.glassBorder.value + '%'; },
-      valBright: function () { return inputs.glassBright.value + '%'; },
-      valSat: function () { return inputs.glassSat.value + '%'; }
-    };
-
-    function updateLabels() {
-      Object.keys(labels).forEach(function (id) {
-        var el = document.getElementById(id);
-        if (el) el.textContent = labels[id]();
+    (function () {
+      var st = document.getElementById('status');
+      window.__setStatus = function (msg, isErr) {
+        if (!st) return;
+        st.textContent = msg;
+        st.className = isErr ? 'status error' : 'status';
+      };
+      window.__setStatus('Script 1 OK — memuat script utama...', false);
+      window.addEventListener('error', function (e) {
+        var loc = (e && e.lineno) ? (' (baris ' + e.lineno + ')') : '';
+        var msg = (e && e.message) ? e.message : 'Unknown error';
+        window.__setStatus('JS Error: ' + msg + loc, true);
       });
-    }
-
-    function updateGuideVisibility() {
-      guideOverlay.style.display = (!isExporting && guideLoaded && inputs.showGuide.checked) ? 'block' : 'none';
-    }
-
-    function getTargetFps() {
-      return Number(fpsSelect.value) || 60;
-    }
-
-    function updateExportLabel() {
-      exportBtn.textContent = 'Export MP4 (' + getTargetFps() + ' FPS)';
-    }
-
-    function updateStatusText() {
-      if (isExporting) return;
-      if (hasVideo) {
-        var durText = Number.isFinite(video.duration) ? video.duration.toFixed(1) + 's' : '?';
-        setStatus('Siap • ' + canvas.width + '×' + canvas.height + ' • ' + durText + ' • ' + getTargetFps() + ' FPS', false);
-      } else if (guideLoaded) {
-        setStatus('Guide siap (' + guideW + '×' + guideH + '). Silakan pilih file video.', false);
-      }
-    }
-
-    function fitStage() {
-      var W = canvas.width;
-      var H = canvas.height;
-      if (W <= 0 || H <= 0) return;
-
-      var areaW = previewArea.clientWidth || window.innerWidth - 32;
-      var availW = Math.max(120, areaW - 32);
-      var availH = Math.max(240, Math.min(window.innerHeight * 0.65, 640));
-      var aspect = W / H;
-
-      var dispW = availW;
-      var dispH = dispW / aspect;
-      if (dispH > availH) {
-        dispH = availH;
-        dispW = dispH * aspect;
-      }
-
-      stage.style.display = 'block';
-      stage.style.width = Math.round(dispW) + 'px';
-      stage.style.height = Math.round(dispH) + 'px';
-      placeholder.style.display = 'none';
-    }
-
-    function syncCanvasSize() {
-      if (!hasVideo && !guideLoaded) return;
-
-      var w = 0;
-      var h = 0;
-      if (guideLoaded && inputs.matchGuideRatio.checked) {
-        var ratio = guideH / guideW;
-        w = 1080;
-        h = Math.round(1080 * ratio);
-      } else if (hasVideo) {
-        w = video.videoWidth;
-        h = video.videoHeight;
-      }
-
-      if (w <= 0 || h <= 0) return;
-
-      var evenW = Math.max(2, w - (w % 2));
-      var evenH = Math.max(2, h - (h % 2));
-      if (canvas.width !== evenW || canvas.height !== evenH) {
-        canvas.width = evenW;
-        canvas.height = evenH;
-      }
-
-      fitStage();
-      updateStatusText();
-    }
-
-    window.addEventListener('resize', fitStage);
-
-    Object.keys(inputs).forEach(function (key) {
-      inputs[key].addEventListener('input', function () {
-        updateLabels();
-        syncCanvasSize();
-        updateGuideVisibility();
-        renderOnce();
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e && e.reason;
+        var msg = (r && r.message) ? r.message : String(r || 'Unknown error');
+        window.__setStatus('Promise Error: ' + msg, true);
       });
-    });
+    })();
+  </script>
 
-    fpsSelect.addEventListener('change', function () {
-      updateExportLabel();
-      updateStatusText();
-    });
-
-    updateLabels();
-    updateExportLabel();
-
-    function getCoverRect(srcW, srcH, dstW, dstH) {
-      var srcRatio = srcW / srcH;
-      var dstRatio = dstW / dstH;
-      var drawW, drawH, offsetX, offsetY;
-      if (srcRatio > dstRatio) {
-        drawH = dstH;
-        drawW = srcW * (dstH / srcH);
-        offsetX = (dstW - drawW) / 2;
-        offsetY = 0;
-      } else {
-        drawW = dstW;
-        drawH = srcH * (dstW / srcW);
-        offsetX = 0;
-        offsetY = (dstH - drawH) / 2;
+  <!-- Script 2: Logika utama (ES5 + Promise murni, tanpa import()/async-await) -->
+  <script>
+    (function () {
+      function setStatus(msg, isError) {
+        if (window.__setStatus) window.__setStatus(msg, !!isError);
       }
-      return { offsetX: offsetX, offsetY: offsetY, drawW: drawW, drawH: drawH };
-    }
 
-    function handleVideoFile(file) {
-      if (!file) return;
-      var token = ++videoLoadToken;
-      if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
-      videoObjectUrl = URL.createObjectURL(file);
+      var previewArea = document.getElementById('previewArea');
+      var stage = document.getElementById('stage');
+      var canvas = document.getElementById('canvas');
+      var ctx = canvas.getContext('2d', { alpha: false });
+      var guideOverlay = document.getElementById('guideOverlay');
+      var video = document.getElementById('video');
+      var placeholder = document.getElementById('placeholder');
+      var exportBtn = document.getElementById('exportBtn');
+      var cancelBtn = document.getElementById('cancelBtn');
+      var progressWrap = document.getElementById('progressWrap');
+      var progressBar = document.getElementById('progressBar');
+      var fpsSelect = document.getElementById('fpsSelect');
+      var videoInput = document.getElementById('videoInput');
+      var guideInput = document.getElementById('guideInput');
 
-      hasVideo = false;
-      exportBtn.disabled = true;
-      setStatus('Memuat video: ' + file.name + '...', false);
+      var blurCanvas = document.createElement('canvas');
+      var blurCtx = blurCanvas.getContext('2d', { alpha: false });
 
-      video.pause();
-      video.src = videoObjectUrl;
-      video.loop = true;
-      video.muted = true;
-      video.playsInline = true;
+      var guideLoaded = false;
+      var guideW = 0;
+      var guideH = 0;
+      var isExporting = false;
+      var cancelRequested = false;
+      var hasVideo = false;
+      var videoObjectUrl = null;
+      var guideObjectUrl = null;
+      var videoLoadToken = 0;
+      var lastVideoKey = '';
+      var lastGuideKey = '';
 
-      video.onloadedmetadata = function () {
-        if (token !== videoLoadToken) return;
-        hasVideo = true;
-        exportBtn.disabled = false;
-        syncCanvasSize();
-        renderOnce();
-        var playPromise = video.play();
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(function () {});
+      var inputs = {
+        dockWidth: document.getElementById('dockWidth'),
+        dockHeight: document.getElementById('dockHeight'),
+        dockBottom: document.getElementById('dockBottom'),
+        dockRadius: document.getElementById('dockRadius'),
+        glassBlur: document.getElementById('glassBlur'),
+        glassOpacity: document.getElementById('glassOpacity'),
+        glassBorder: document.getElementById('glassBorder'),
+        glassBright: document.getElementById('glassBright'),
+        glassSat: document.getElementById('glassSat'),
+        showGuide: document.getElementById('showGuide'),
+        matchGuideRatio: document.getElementById('matchGuideRatio')
+      };
+
+      var labels = {
+        valWidth: function () { return inputs.dockWidth.value + '%'; },
+        valHeight: function () { return inputs.dockHeight.value + '%'; },
+        valBottom: function () { return inputs.dockBottom.value + '%'; },
+        valRadius: function () { return inputs.dockRadius.value + 'px'; },
+        valBlur: function () { return inputs.glassBlur.value + 'px'; },
+        valOpacity: function () { return inputs.glassOpacity.value + '%'; },
+        valBorder: function () { return inputs.glassBorder.value + '%'; },
+        valBright: function () { return inputs.glassBright.value + '%'; },
+        valSat: function () { return inputs.glassSat.value + '%'; }
+      };
+
+      function updateLabels() {
+        var keys = Object.keys(labels);
+        for (var i = 0; i < keys.length; i++) {
+          var el = document.getElementById(keys[i]);
+          if (el) el.textContent = labels[keys[i]]();
         }
-      };
+      }
 
-      video.onloadeddata = function () {
-        if (token !== videoLoadToken) return;
-        hasVideo = true;
-        syncCanvasSize();
-        renderOnce();
-      };
+      function updateGuideVisibility() {
+        guideOverlay.style.display = (!isExporting && guideLoaded && inputs.showGuide.checked) ? 'block' : 'none';
+      }
 
-      video.oncanplay = function () {
-        if (token !== videoLoadToken) return;
-        renderOnce();
-      };
+      function getTargetFps() {
+        return Number(fpsSelect.value) || 60;
+      }
 
-      video.onerror = function () {
-        if (token !== videoLoadToken) return;
-        var errCode = video.error ? video.error.code : '?';
-        setStatus('Gagal membaca video (kode error: ' + errCode + '). Pastikan file MP4/WebM valid.', true);
-      };
+      function updateExportLabel() {
+        exportBtn.textContent = 'Export MP4 (' + getTargetFps() + ' FPS)';
+      }
 
-      video.load();
-    }
+      function updateStatusText() {
+        if (isExporting) return;
+        if (hasVideo) {
+          var durText = isFinite(video.duration) ? video.duration.toFixed(1) + 's' : '?';
+          setStatus('Siap • ' + canvas.width + '×' + canvas.height + ' • ' + durText + ' • ' + getTargetFps() + ' FPS', false);
+        } else if (guideLoaded) {
+          setStatus('Guide siap (' + guideW + '×' + guideH + '). Silakan pilih file video.', false);
+        }
+      }
 
-    function applyGuideSrc(src, fileName) {
-      guideOverlay.onload = function () {
-        if (!guideOverlay.naturalWidth || !guideOverlay.naturalHeight) {
-          setStatus('Gambar guide tidak valid.', true);
+      function fitStage() {
+        var W = canvas.width;
+        var H = canvas.height;
+        if (W <= 0 || H <= 0) return;
+
+        var areaW = previewArea.clientWidth || (window.innerWidth - 32);
+        var availW = Math.max(120, areaW - 32);
+        var availH = Math.max(240, Math.min(window.innerHeight * 0.65, 640));
+        var aspect = W / H;
+
+        var dispW = availW;
+        var dispH = dispW / aspect;
+        if (dispH > availH) {
+          dispH = availH;
+          dispW = dispH * aspect;
+        }
+
+        stage.style.display = 'block';
+        stage.style.width = Math.round(dispW) + 'px';
+        stage.style.height = Math.round(dispH) + 'px';
+        placeholder.style.display = 'none';
+      }
+
+      function syncCanvasSize() {
+        if (!hasVideo && !guideLoaded) return;
+
+        var w = 0;
+        var h = 0;
+        if (guideLoaded && inputs.matchGuideRatio.checked) {
+          var ratio = guideH / guideW;
+          w = 1080;
+          h = Math.round(1080 * ratio);
+        } else if (hasVideo) {
+          w = video.videoWidth;
+          h = video.videoHeight;
+        }
+
+        if (w <= 0 || h <= 0) return;
+
+        var evenW = Math.max(2, w - (w % 2));
+        var evenH = Math.max(2, h - (h % 2));
+        if (canvas.width !== evenW || canvas.height !== evenH) {
+          canvas.width = evenW;
+          canvas.height = evenH;
+        }
+
+        fitStage();
+        updateStatusText();
+      }
+
+      function fileKey(file) {
+        return file.name + '|' + file.size + '|' + file.lastModified;
+      }
+
+      function getCoverRect(srcW, srcH, dstW, dstH) {
+        var srcRatio = srcW / srcH;
+        var dstRatio = dstW / dstH;
+        var drawW, drawH, offsetX, offsetY;
+        if (srcRatio > dstRatio) {
+          drawH = dstH;
+          drawW = srcW * (dstH / srcH);
+          offsetX = (dstW - drawW) / 2;
+          offsetY = 0;
+        } else {
+          drawW = dstW;
+          drawH = srcH * (dstW / srcW);
+          offsetX = 0;
+          offsetY = (dstH - drawH) / 2;
+        }
+        return { offsetX: offsetX, offsetY: offsetY, drawW: drawW, drawH: drawH };
+      }
+
+      function handleVideoFile(file, force) {
+        if (!file) return;
+        var key = fileKey(file);
+        if (!force && key === lastVideoKey) return;
+        lastVideoKey = key;
+
+        var token = ++videoLoadToken;
+        if (videoObjectUrl) {
+          try { URL.revokeObjectURL(videoObjectUrl); } catch (e0) {}
+        }
+
+        hasVideo = false;
+        exportBtn.disabled = true;
+        setStatus('Memuat video: ' + file.name + ' (' + (file.size / 1048576).toFixed(1) + ' MB)...', false);
+
+        try {
+          videoObjectUrl = URL.createObjectURL(file);
+        } catch (err) {
+          setStatus('Gagal membuat URL video: ' + (err.message || err), true);
           return;
         }
-        guideLoaded = true;
-        guideW = guideOverlay.naturalWidth;
-        guideH = guideOverlay.naturalHeight;
-        document.getElementById('guideToggleRow').style.display = 'flex';
-        document.getElementById('matchRatioRow').style.display = 'flex';
-        inputs.showGuide.checked = true;
-        inputs.matchGuideRatio.checked = true;
-        syncCanvasSize();
-        updateGuideVisibility();
-        renderOnce();
-      };
 
-      guideOverlay.onerror = function () {
-        setStatus('Gagal menampilkan gambar guide: ' + fileName, true);
-      };
+        video.pause();
+        video.src = videoObjectUrl;
+        video.loop = true;
+        video.muted = true;
+        video.playsInline = true;
 
-      guideOverlay.src = src;
-    }
-
-    function handleGuideFile(file) {
-      if (!file) return;
-      setStatus('Memuat guide: ' + file.name + '...', false);
-      if (guideObjectUrl) URL.revokeObjectURL(guideObjectUrl);
-
-      try {
-        guideObjectUrl = URL.createObjectURL(file);
-        applyGuideSrc(guideObjectUrl, file.name);
-      } catch (err) {
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-          applyGuideSrc(ev.target.result, file.name);
+        video.onloadedmetadata = function () {
+          if (token !== videoLoadToken) return;
+          hasVideo = true;
+          exportBtn.disabled = false;
+          syncCanvasSize();
+          renderOnce();
+          var playPromise = video.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(function () {});
+          }
         };
-        reader.onerror = function () {
-          setStatus('Gagal membaca file guide: ' + file.name, true);
+
+        video.ondurationchange = function () {
+          if (token !== videoLoadToken) return;
+          if (hasVideo) updateStatusText();
         };
-        reader.readAsDataURL(file);
+
+        video.onloadeddata = function () {
+          if (token !== videoLoadToken) return;
+          hasVideo = true;
+          syncCanvasSize();
+          renderOnce();
+        };
+
+        video.oncanplay = function () {
+          if (token !== videoLoadToken) return;
+          renderOnce();
+        };
+
+        video.onerror = function () {
+          if (token !== videoLoadToken) return;
+          var errCode = video.error ? video.error.code : '?';
+          var errMsg = (video.error && video.error.message) ? (' - ' + video.error.message) : '';
+          setStatus('Gagal membaca video (kode: ' + errCode + errMsg + '). Pastikan format MP4/H.264/WebM.', true);
+        };
+
+        video.load();
       }
-    }
 
-    videoInput.addEventListener('change', function (e) {
-      var file = e.target.files && e.target.files[0];
-      handleVideoFile(file);
-    });
-
-    guideInput.addEventListener('change', function (e) {
-      var file = e.target.files && e.target.files[0];
-      handleGuideFile(file);
-    });
-
-    function drawRoundedRect(context, x, y, w, h, r) {
-      var radius = Math.min(r, w / 2, h / 2);
-      context.beginPath();
-      context.moveTo(x + radius, y);
-      context.arcTo(x + w, y, x + w, y + h, radius);
-      context.arcTo(x + w, y + h, x, y + h, radius);
-      context.arcTo(x, y + h, x, y, radius);
-      context.arcTo(x, y, x + w, y, radius);
-      context.closePath();
-    }
-
-    function renderOnce() {
-      var W = canvas.width;
-      var H = canvas.height;
-      if (W <= 0 || H <= 0) return;
-
-      if (hasVideo && video.readyState >= 2) {
-        var r = getCoverRect(video.videoWidth, video.videoHeight,
+      function applyGuideSrc(src, file, triedReader) {
+        guideOverlay.onload = function () {
+          if (!guideOverlay.naturalWidth || !guideOverlay.naturalHeight) {
+            setStatus('Gambar guide tidak valid.', true);
+            return;
+          }
+          guideLoaded = true;
+          guideW = guideOverlay.naturalWidth;
+          guideH = guideOverlay.naturalHeight;
+          document.getElementById('guideToggleRow').style.display = 'flex';
+          document.getElementById('matchRatioRow').style.display = 'flex';
+          inputs.showGuide.checked = true;
+          inputs.matchGuideRatio.checked = true;
+          syncCanvasSize();
+          updateGuideVisibility();
+    
