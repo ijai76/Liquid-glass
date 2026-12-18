@@ -175,7 +175,8 @@ function rrPath(c,x,y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y)
 
 /* ============ state ============ */
 const DEFAULT=()=>({
-  dock:{x:.5,y:.93,w:350,h:70,pad:10,pill:true,r:30},
+  dock:{x:.5,y:.903,w:330,h:80,pad:10,pill:true,r:30},
+  empty:true,
   style:'glyph',labels:true,iconSize:24,appSize:58,fontSize:11,stroke:1.8,filled:false,
   textColor:'#ffffff',activeColor:'#ffffff',textShadow:false,
   showActive:true,active:2,actW:90,actH:56,
@@ -194,6 +195,7 @@ function touch(){dirty=true;clearTimeout(saveT);saveT=setTimeout(()=>{try{localS
 let dirty=true,sizeDirty=true,exporting=false;
 
 const PRESETS={
+ kosong:{label:'Dock kosong (tanpa ikon)',empty:true,dock:{w:330,h:80,pad:10,pill:true},acc:{on:false}},
  tabbar:{label:'Tab bar + label',dock:{w:350,h:70,pad:10,pill:true},style:'glyph',labels:true,iconSize:24,fontSize:11,showActive:true,filled:false,textColor:'#ffffff',activeColor:'#ffffff',active:2,actW:90,actH:56,acc:{on:false},
   items:[{icon:'home',label:'Home'},{icon:'search',label:'Search'},{icon:'chart',label:'Analytics'},{icon:'clock',label:'History'},{icon:'user',label:'Profile'}]},
  dockios:{label:'Dock iOS (ikon app)',dock:{w:350,h:92,pad:14,pill:false,r:34},style:'app',labels:false,appSize:58,showActive:false,acc:{on:false},
@@ -211,7 +213,9 @@ const GLASS_PRESETS={
 };
 function applyPreset(k){
   const p=PRESETS[k];
+  state.empty=p.empty===true;
   for(const key in p){
+    if(key==='empty')continue;
     if(key==='label')continue;
     if(key==='items')state.items=p.items.map((x,i)=>({color:(DEFAULT().items[i]||{}).color||'#0a84ff',...x}));
     else if(p[key]&&typeof p[key]==='object')Object.assign(state[key],p[key]);
@@ -430,7 +434,7 @@ function layout(){
   const L={W,H,u,n,slotW,slotX,dock:{cx,cy,hw,hh,r}};
   const a=state.acc;
   if(a.on){const ah=a.h*u/2;L.acc={cx:cx+a.dx*u,cy:cy-hh-a.gap*u-ah,hw:a.w*u/2,hh:ah,r:ah};}
-  if(state.showActive&&state.style==='glyph'&&state.items.length){
+  if(!state.empty&&state.showActive&&state.style==='glyph'&&state.items.length){
     const i=clamp(state.active,0,n-1),ah=state.actH*u/2;
     L.act={cx:slotX(i),cy,hw:slotW*state.actW/200,hh:ah,r:ah};
   }
@@ -441,6 +445,7 @@ function layout(){
 function drawOverlay(){
   const L=layout(),c=octx,u=L.u;
   c.clearRect(0,0,L.W,L.H);
+  if(state.empty)return;
   c.textAlign='center';c.textBaseline='middle';
   const lw=state.stroke,sh=state.textShadow;
   state.items.forEach((it,i)=>{
@@ -601,6 +606,7 @@ function buildUI(){
   // dock
   const d=$('#dockCtl');
   const pos={get x(){return state.dock.x*100},set x(v){state.dock.x=v/100},get y(){return state.dock.y*100},set y(v){state.dock.y=v/100}};
+  check(d,'Dock kosong (tanpa ikon, hanya kaca)',state,'empty');
   H(d,'Posisi');
   slider(d,'Horizontal (X)',pos,'x',0,100,.1,'%');
   slider(d,'Vertikal (Y)',pos,'y',0,100,.1,'%');
