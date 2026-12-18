@@ -183,11 +183,11 @@ const DEFAULT=()=>({
   items:[{icon:'home',label:'Home',color:'#34c759'},{icon:'search',label:'Search',color:'#0a84ff'},{icon:'chart',label:'Analytics',color:'#ff9f0a'},{icon:'clock',label:'History',color:'#bf5af2'},{icon:'user',label:'Profile',color:'#ff375f'}],
   acc:{on:false,text:'Capture',icon:'camera',w:108,h:34,gap:12,dx:0},
   glass:{refract:14,bezel:.7,blur:5,mag:.02,disp:.35,tint:.1,tintColor:'#ffffff',bright:1.06,sat:1.35,rim:.8,shadow:.35,shadowSize:26},
-  guide:{show:true,opacity:.5,fit:'fill',blend:'normal',wipeMode:false,wipe:50,grid:false,center:false},
-  exp:{ratio:'orig',scale:1,fps:30,q:.14}
+  guide:{show:true,opacity:.5,fit:'contain',blend:'normal',wipeMode:false,wipe:50,grid:false,center:false},
+  exp:{ratio:'dev',scale:1,fps:30,q:.14}
 });
 let state=DEFAULT();
-const KEY='dockstudio.v1';
+const KEY='dockstudio.v2';
 function merge(t,s){for(const k in s){if(Array.isArray(s[k]))t[k]=s[k];else if(s[k]&&typeof s[k]==='object'&&t[k]&&typeof t[k]==='object')merge(t[k],s[k]);else t[k]=s[k];}}
 try{const sv=localStorage.getItem(KEY);if(sv)merge(state,JSON.parse(sv));}catch(e){}
 let saveT=0;
@@ -410,7 +410,9 @@ const RATIOS={orig:null,'9:20':9/20,'9:19.5':9/19.5,'9:16':9/16,'3:4':3/4,'1:1':
 function applySize(){
   const e=state.exp,r=RATIOS[e.ratio];
   let w=src.w,h=src.h;
-  if(r){if(src.w/src.h>r){h=src.h;w=h*r}else{w=src.w;h=w/r}}
+  if(e.ratio==='dev'){w=1080;h=2460}
+  else if(e.ratio==='guide'&&gimg.naturalWidth){w=gimg.naturalWidth;h=gimg.naturalHeight}
+  else if(r){if(src.w/src.h>r){h=src.h;w=h*r}else{w=src.w;h=w/r}}
   w*=e.scale;h*=e.scale;
   const mx=Math.min(4096,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
   const k=Math.min(1,mx/Math.max(w,h));w*=k;h*=k;
@@ -544,7 +546,7 @@ function loop(){
 
 /* ============ guide screenshot ============ */
 const gimg=$('#guideImg');let guideURL=null;
-$('#fileGuide').onchange=e=>{const f=e.target.files[0];if(!f)return;if(guideURL)URL.revokeObjectURL(guideURL);guideURL=URL.createObjectURL(f);gimg.src=guideURL;dirty=true;};
+$('#fileGuide').onchange=e=>{const f=e.target.files[0];if(!f)return;if(guideURL)URL.revokeObjectURL(guideURL);guideURL=URL.createObjectURL(f);gimg.onload=()=>{if(state.exp.ratio==='guide')sizeDirty=true;dirty=true};gimg.src=guideURL;dirty=true;};
 function updateGuide(){
   const g=state.guide;
   const has=!!gimg.getAttribute('src');
@@ -656,7 +658,7 @@ function buildUI(){
   gu.append(el('button',{class:'b',text:'Hapus guide',onclick:()=>{gimg.removeAttribute('src');gimg.style.display='none';dirty=true;$('#fileGuide').value=''}}));
   // export
   const e=$('#expCtl'),E=state.exp;
-  selectIn(e,'Rasio output',E,'ratio',[['orig','Sama dengan sumber'],['9:20','9:20 (1080×2400)'],['9:19.5','9:19.5'],['9:16','9:16'],['3:4','3:4'],['1:1','1:1'],['16:9','16:9 (landscape)']],()=>{sizeDirty=true});
+  selectIn(e,'Rasio output',E,'ratio',[['dev','Layar HP kamu (1080×2460)'],['guide','Sama dengan screenshot guide'],['orig','Sama dengan sumber'],['9:20','9:20 (1080×2400)'],['9:19.5','9:19.5'],['9:16','9:16'],['3:4','3:4'],['1:1','1:1'],['16:9','16:9 (landscape)']],()=>{sizeDirty=true});
   selectIn(e,'Resolusi',E,'scale',[[1,'100%'],[.75,'75%'],[.5,'50%']],()=>{sizeDirty=true},true);
   selectIn(e,'FPS',E,'fps',[[24,'24'],[30,'30'],[60,'60']],null,true);
   selectIn(e,'Kualitas',E,'q',[[.08,'Hemat'],[.14,'Sedang'],[.22,'Tinggi']],null,true);
