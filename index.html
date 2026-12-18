@@ -14,7 +14,12 @@
       --accent: #38bdf8;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
 
     body {
       background: var(--bg);
@@ -22,6 +27,7 @@
       min-height: 100vh;
       display: flex;
       flex-direction: column;
+      overflow-x: hidden;
     }
 
     header {
@@ -30,6 +36,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 12px;
       background: rgba(20, 24, 33, 0.85);
       backdrop-filter: blur(12px);
     }
@@ -48,8 +55,14 @@
       margin: 0 auto;
     }
 
+    .layout > * { min-width: 0; }
+
     @media (max-width: 900px) {
-      .layout { grid-template-columns: 1fr; }
+      .layout {
+        grid-template-columns: 1fr;
+        padding: 14px;
+        gap: 14px;
+      }
     }
 
     .preview-area {
@@ -60,27 +73,25 @@
       align-items: center;
       justify-content: center;
       padding: 16px;
-      min-height: 460px;
+      min-height: 420px;
       position: relative;
       overflow: hidden;
     }
 
     .stage {
       position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      max-width: 100%;
-      max-height: 75vh;
+      flex-shrink: 0;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      background: #000;
+      display: none;
     }
 
     canvas {
       display: block;
-      max-width: 100%;
-      max-height: 75vh;
-      border-radius: 12px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
-      background: #000;
+      width: 100%;
+      height: 100%;
     }
 
     #guideOverlay {
@@ -89,17 +100,16 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
-      border-radius: 12px;
       opacity: 0.42;
       pointer-events: none;
       display: none;
     }
 
     .placeholder {
-      position: absolute;
       text-align: center;
       color: var(--muted);
       font-size: 14px;
+      padding: 12px;
       pointer-events: none;
     }
 
@@ -114,7 +124,27 @@
       height: fit-content;
     }
 
-    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .file-direct {
+      width: 100%;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px;
+      cursor: pointer;
+    }
+
+    .file-direct::file-selector-button {
+      background: rgba(255, 255, 255, 0.14);
+      color: var(--text);
+      border: none;
+      border-radius: 7px;
+      padding: 7px 12px;
+      margin-right: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
 
     .btn {
       display: inline-flex;
@@ -125,18 +155,13 @@
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.06);
-      color: var(--text);
+      border: none;
       transition: 0.15s ease;
     }
-
-    .btn:hover { background: rgba(255, 255, 255, 0.12); }
 
     .btn-primary {
       background: var(--accent);
       color: #06131f;
-      border: none;
       width: 100%;
       padding: 12px;
       font-size: 14px;
@@ -144,15 +169,6 @@
 
     .btn-primary:hover { filter: brightness(1.08); }
     .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
-
-    .hidden-input {
-      position: fixed;
-      top: -9999px;
-      left: -9999px;
-      width: 1px;
-      height: 1px;
-      opacity: 0;
-    }
 
     .group { display: flex; flex-direction: column; gap: 5px; }
     .group label {
@@ -223,8 +239,8 @@
   </header>
 
   <main class="layout">
-    <section class="preview-area">
-      <div class="placeholder" id="placeholder">Import video wallpaper & guide screenshot</div>
+    <section class="preview-area" id="previewArea">
+      <div class="placeholder" id="placeholder">Pilih video wallpaper &amp; guide screenshot di bawah</div>
       <div class="stage" id="stage">
         <canvas id="canvas"></canvas>
         <img id="guideOverlay" alt="Guide Screenshot" />
@@ -232,13 +248,15 @@
     </section>
 
     <aside class="controls">
-      <div class="btn-row">
-        <button type="button" class="btn" id="videoBtn">Import Video</button>
-        <button type="button" class="btn" id="guideBtn">Guide Screenshot</button>
+      <div class="group">
+        <label>Pilih Video Wallpaper</label>
+        <input class="file-direct" type="file" id="videoInput" accept="video/*" />
       </div>
 
-      <input class="hidden-input" type="file" id="videoInput" accept="video/*,.mp4,.webm,.mov" />
-      <input class="hidden-input" type="file" id="guideInput" accept="image/*" />
+      <div class="group">
+        <label>Pilih Guide Screenshot (Opsional)</label>
+        <input class="file-direct" type="file" id="guideInput" accept="image/*" />
+      </div>
 
       <div class="toggle-row" id="guideToggleRow" style="display:none;">
         <span>Tampilkan Guide (hilang saat export)</span>
@@ -255,6 +273,7 @@
         <select id="fpsSelect">
           <option value="auto">Auto (Deteksi Video)</option>
           <option value="24">24 FPS</option>
+          <option value="25">25 FPS</option>
           <option value="30">30 FPS</option>
           <option value="50">50 FPS</option>
           <option value="60">60 FPS</option>
@@ -318,11 +337,11 @@
       <div class="progress-wrap" id="progressWrap">
         <div class="progress-bar" id="progressBar"></div>
       </div>
-      <div class="status" id="status">Siap. Klik Import Video atau Guide Screenshot.</div>
+      <div class="status" id="status">Siap. Pilih file video atau guide screenshot.</div>
     </aside>
   </main>
 
-  <video id="video" playsinline muted crossorigin="anonymous" style="display:none;"></video>
+  <video id="video" playsinline muted preload="auto" style="display:none;"></video>
 
   <script>
     const statusEl = document.getElementById('status');
@@ -330,7 +349,13 @@
     window.addEventListener('error', (e) => {
       statusEl.textContent = 'JS Error: ' + (e.message || 'Unknown error');
     });
+    window.addEventListener('unhandledrejection', (e) => {
+      const msg = e.reason && (e.reason.message || String(e.reason));
+      statusEl.textContent = 'Error: ' + (msg || 'Unknown error');
+    });
 
+    const previewArea = document.getElementById('previewArea');
+    const stage = document.getElementById('stage');
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d', { alpha: false });
     const guideOverlay = document.getElementById('guideOverlay');
@@ -343,9 +368,6 @@
     const videoInput = document.getElementById('videoInput');
     const guideInput = document.getElementById('guideInput');
 
-    document.getElementById('videoBtn').addEventListener('click', () => videoInput.click());
-    document.getElementById('guideBtn').addEventListener('click', () => guideInput.click());
-
     const blurCanvas = document.createElement('canvas');
     const blurCtx = blurCanvas.getContext('2d', { alpha: false });
 
@@ -357,6 +379,7 @@
     let detectedFps = 30;
     let videoObjectUrl = null;
     let guideObjectUrl = null;
+    let videoLoadToken = 0;
 
     const inputs = {
       dockWidth: document.getElementById('dockWidth'),
@@ -398,6 +421,30 @@
       return fpsSelect.value === 'auto' ? detectedFps : Number(fpsSelect.value);
     }
 
+    // Hitung ukuran pixel stage secara matematis agar canvas & guide anti-ketarik di semua browser HP
+    function fitStage() {
+      const W = canvas.width;
+      const H = canvas.height;
+      if (W <= 0 || H <= 0) return;
+
+      const availW = Math.max(120, previewArea.clientWidth - 32);
+      const availH = Math.max(240, Math.min(window.innerHeight * 0.72, 680));
+      const aspect = W / H;
+
+      let dispW = availW;
+      let dispH = dispW / aspect;
+      if (dispH > availH) {
+        dispH = availH;
+        dispW = dispH * aspect;
+      }
+
+      stage.style.display = 'block';
+      stage.style.width = Math.round(dispW) + 'px';
+      stage.style.height = Math.round(dispH) + 'px';
+    }
+
+    window.addEventListener('resize', fitStage);
+
     Object.values(inputs).forEach((el) => {
       el.addEventListener('input', () => {
         updateLabels();
@@ -409,17 +456,20 @@
     updateLabels();
 
     function updateStatusText() {
-      if (hasVideo && !isExporting) {
-        statusEl.textContent = `Canvas ${canvas.width}×${canvas.height} • ${video.duration.toFixed(1)}s • ${getTargetFps()} FPS (Asli: ${detectedFps} FPS)`;
-      } else if (guideLoaded && !isExporting) {
-        statusEl.textContent = `Guide dimuat (${guideW}×${guideH}). Silakan Import Video.`;
+      if (isExporting) return;
+      if (hasVideo) {
+        const durText = Number.isFinite(video.duration) ? video.duration.toFixed(1) + 's' : '?';
+        statusEl.textContent = `Canvas ${canvas.width}×${canvas.height} • ${durText} • ${getTargetFps()} FPS (Asli: ${detectedFps} FPS)`;
+      } else if (guideLoaded) {
+        statusEl.textContent = `Guide dimuat (${guideW}×${guideH}). Pilih file video.`;
       }
     }
 
     function syncCanvasSize() {
       if (!hasVideo && !guideLoaded) return;
 
-      let w, h;
+      let w = 0;
+      let h = 0;
       if (guideLoaded && inputs.matchGuideRatio.checked) {
         const ratio = guideH / guideW;
         w = 1080;
@@ -429,12 +479,17 @@
         h = video.videoHeight;
       }
 
-      canvas.width = w - (w % 2);
-      canvas.height = h - (h % 2);
+      if (w <= 0 || h <= 0) return;
 
-      if (canvas.width > 0 && canvas.height > 0) {
-        canvas.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
+      // Wajib genap untuk H.264 encoder
+      const evenW = Math.max(2, w - (w % 2));
+      const evenH = Math.max(2, h - (h % 2));
+      if (canvas.width !== evenW || canvas.height !== evenH) {
+        canvas.width = evenW;
+        canvas.height = evenH;
       }
+
+      fitStage();
       updateStatusText();
     }
 
@@ -470,38 +525,50 @@
       return minDiff <= 4 ? best : Math.max(15, Math.min(120, Math.round(fps)));
     }
 
-    function detectVideoFps(vid) {
+    function detectVideoFps(vid, token) {
       return new Promise((resolve) => {
         if (!('requestVideoFrameCallback' in vid)) {
           resolve(30);
           return;
         }
 
-        let frames = 0;
-        let firstTime = null;
+        const deltas = [];
+        let lastMediaTime = null;
         let done = false;
 
         const finish = (fps) => {
           if (done) return;
           done = true;
+          clearTimeout(timeout);
           resolve(snapStandardFps(fps));
         };
 
-        const timeout = setTimeout(() => finish(30), 1800);
+        const computeMedianFps = () => {
+          if (deltas.length < 3) return 30;
+          deltas.sort((a, b) => a - b);
+          const mid = Math.floor(deltas.length / 2);
+          const medianDelta = deltas.length % 2 === 0
+            ? (deltas[mid - 1] + deltas[mid]) / 2
+            : deltas[mid];
+          return medianDelta > 0 ? 1 / medianDelta : 30;
+        };
+
+        const timeout = setTimeout(() => finish(computeMedianFps()), 1800);
 
         const onFrame = (now, metadata) => {
-          if (done) return;
-          if (firstTime === null) {
-            firstTime = metadata.mediaTime;
-            frames = 0;
-          } else {
-            frames++;
-            const elapsed = metadata.mediaTime - firstTime;
-            if (elapsed >= 0.45 && frames >= 5) {
-              clearTimeout(timeout);
-              finish(frames / elapsed);
-              return;
-            }
+          if (done || token !== videoLoadToken) {
+            finish(30);
+            return;
+          }
+          if (lastMediaTime !== null) {
+            const dt = metadata.mediaTime - lastMediaTime;
+            if (dt > 0.005 && dt < 0.25) deltas.push(dt);
+          }
+          lastMediaTime = metadata.mediaTime;
+
+          if (deltas.length >= 12) {
+            finish(computeMedianFps());
+            return;
           }
           vid.requestVideoFrameCallback(onFrame);
         };
@@ -511,19 +578,21 @@
     }
 
     videoInput.addEventListener('change', (e) => {
-      const file = e.target.files[0];
+      const file = e.target.files && e.target.files[0];
       if (!file) return;
 
+      const token = ++videoLoadToken;
       if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
       videoObjectUrl = URL.createObjectURL(file);
+
       video.src = videoObjectUrl;
       video.loop = true;
       video.muted = true;
       video.playsInline = true;
-
       statusEl.textContent = 'Memuat video...';
 
       video.onloadedmetadata = async () => {
+        if (token !== videoLoadToken) return;
         hasVideo = true;
         placeholder.style.display = 'none';
         exportBtn.disabled = false;
@@ -532,15 +601,19 @@
 
         try {
           await video.play();
-          detectedFps = await detectVideoFps(video);
+          const fps = await detectVideoFps(video, token);
+          if (token !== videoLoadToken) return;
+          detectedFps = fps;
           fpsSelect.options[0].textContent = `Auto (${detectedFps} FPS terdeteksi)`;
           updateStatusText();
         } catch (err) {
-          console.warn('Autoplay ditahan, FPS default 30:', err);
+          fpsSelect.options[0].textContent = 'Auto (30 FPS default)';
+          updateStatusText();
         }
       };
 
       video.onerror = () => {
+        if (token !== videoLoadToken) return;
         statusEl.textContent = 'Gagal membaca format video ini.';
       };
 
@@ -548,7 +621,7 @@
     });
 
     guideInput.addEventListener('change', (e) => {
-      const file = e.target.files[0];
+      const file = e.target.files && e.target.files[0];
       if (!file) return;
 
       if (guideObjectUrl) URL.revokeObjectURL(guideObjectUrl);
@@ -590,6 +663,7 @@
       const H = canvas.height;
       if (W <= 0 || H <= 0) return;
 
+      // 1. Background video (mode cover)
       if (hasVideo && video.readyState >= 2) {
         const r = getCoverRect(video.videoWidth, video.videoHeight, W, H);
         ctx.drawImage(video, r.offsetX, r.offsetY, r.drawW, r.drawH);
@@ -598,61 +672,7 @@
         ctx.fillRect(0, 0, W, H);
       }
 
+      // 2. Dimensi dock
       const dW = (Number(inputs.dockWidth.value) / 100) * W;
       const dH = (Number(inputs.dockHeight.value) / 100) * H;
-      const dX = (W - dW) / 2;
-      const dY = H - dH - (Number(inputs.dockBottom.value) / 100) * H;
-      const scale = W / 1080;
-      const dR = Number(inputs.dockRadius.value) * scale;
-
-      ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
-      ctx.shadowBlur = 22 * scale;
-      ctx.shadowOffsetY = 8 * scale;
-      drawRoundedRect(ctx, dX, dY, dW, dH, dR);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.01)';
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      drawRoundedRect(ctx, dX, dY, dW, dH, dR);
-      ctx.clip();
-
-      if (hasVideo && video.readyState >= 2) {
-        const ds = 0.25;
-        const bW = Math.max(16, Math.round(dW * ds));
-        const bH = Math.max(16, Math.round(dH * ds));
-        if (blurCanvas.width !== bW || blurCanvas.height !== bH) {
-          blurCanvas.width = bW;
-          blurCanvas.height = bH;
-        }
-
-        const blurPx = (Number(inputs.glassBlur.value) * scale) * ds;
-        const bright = Number(inputs.glassBright.value);
-        const sat = Number(inputs.glassSat.value);
-
-        blurCtx.filter = `blur(${blurPx}px) brightness(${bright}%) saturate(${sat}%)`;
-        blurCtx.drawImage(canvas, dX, dY, dW, dH, 0, 0, bW, bH);
-        blurCtx.filter = 'none';
-
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(blurCanvas, 0, 0, bW, bH, dX, dY, dW, dH);
-      }
-
-      const op = Number(inputs.glassOpacity.value) / 100;
-      const grad = ctx.createLinearGradient(dX, dY, dX, dY + dH);
-      grad.addColorStop(0, `rgba(255, 255, 255, ${op * 1.45})`);
-      grad.addColorStop(0.5, `rgba(255, 255, 255, ${op * 0.55})`);
-      grad.addColorStop(1, `rgba(255, 255, 255, ${op * 0.95})`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(dX, dY, dW, dH);
-
-      const topGlow = ctx.createLinearGradient(dX, dY, dX, dY + dH * 0.22);
-      topGlow.addColorStop(0, `rgba(255, 255, 255, ${(Number(inputs.glassBorder.value) / 100) * 0.55})`);
-      topGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = topGlow;
-      ctx.fillRect(dX, dY, dW, dH * 0.22);
-      ctx.restore();
-
-      const bAlpha = Number(inputs.glassBorder.value
+      const dX = (W - dW)
