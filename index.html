@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Liquid Glass Dock Composer</title>
+<meta name="description" content="Composer dock kaca (liquid glass) untuk video wallpaper Android: impor video, atur tata letak dock, bandingkan dengan guide screenshot, lalu ekspor video." />
+<style>
+  :root{
+    --panel:rgba(18,20,26,.88);
+    --line:rgba(255,255,255,.09);
+    --line2:rgba(255,255,255,.18);
+    --txt:#e8eef6;
+    --dim:#93a0b3;
+    --acc:#57a8ff;
+    --danger:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  html,body{min-height:100%}
+  body{
+    margin:0;padding:14px;color:var(--txt);
+    background:
+      radial-gradient(900px 600px at 88% -12%, rgba(60,120,255,.20), transparent 62%),
+      radial-gradient(720px 520px at 4% 6%, rgba(0,255,200,.08), transparent 62%),
+      #06070a;
+    font:14px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .topbar{max-width:1500px;margin:0 auto 14px;display:flex;align-items:center;gap:14px;padding:2px}
+  .logo{width:36px;height:36px;flex:0 0 auto;border-radius:11px;
+    background:linear-gradient(145deg,#9bd6ff,#3f7dff 55%,#9a6bff);
+    box-shadow:0 6px 22px rgba(63,125,255,.45), inset 0 1px 0 rgba(255,255,255,.6)}
+  .topbar h1{font-size:16px;margin:0;letter-spacing:.2px}
+  .topbar p{margin:2px 0 0;font-size:12.5px;color:var(--dim)}
+  .layout{max-width:1500px;margin:0 auto;display:grid;grid-template-columns:356px minmax(0,1fr);gap:14px;align-items:start}
+  @media (max-width:1020px){
+    .layout{grid-template-columns:1fr}
+    .panel{position:static;max-height:none}
+  }
+  .panel{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto;
+    background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px;
+    -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  details{margin:4px;border:1px solid transparent;border-radius:12px}
+  details[open]{border-color:var(--line);background:rgba(255,255,255,.02)}
+  summary{cursor:pointer;padding:10px 12px;font-weight:600;font-size:13px;list-style:none;display:flex;align-items:center;gap:8px}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:"+";width:16px;height:16px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+    border-radius:5px;background:rgba(255,255,255,.08);font-size:11px;color:var(--dim)}
+  details[open] > summary::before{content:"\2212"}
+  .sec{padding:2px 12px 12px}
+  .row{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;margin:9px 0}
+  .row > label{font-size:12px;color:var(--dim)}
+  .val{font-size:11.5px;font-variant-numeric:tabular-nums;background:rgba(255,255,255,.06);
+    padding:1px 7px;border-radius:6px;min-width:58px;text-align:right}
+  input[type=range]{grid-column:1 / -1;width:100%;accent-color:var(--acc);height:20px;margin:0}
+  input[type=range]:disabled{opacity:.4}
+  select,input[type=color],input[type=number]{
+    font:inherit;color:var(--txt);background:rgba(255,255,255,.06);
+    border:1px solid var(--line2);border-radius:9px;padding:6px 8px;max-width:100%}
+  input[type=color]{padding:2px;height:32px;width:56px}
+  input[type=file]{font:12px/1.4 inherit;color:var(--dim);max-width:100%}
+  input[type=file]::file-selector-button{
+    font:inherit;color:var(--txt);background:rgba(255,255,255,.08);border:1px solid var(--line2);
+    border-radius:8px;padding:6px 10px;margin-right:8px;cursor:pointer}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line2);
+    background:rgba(255,255,255,.06);color:var(--txt);padding:8px 12px;transition:.15s}
+  button:hover{background:rgba(255,255,255,.13)}
+  button.primary{background:linear-gradient(180deg,#4f9dff,#2f6fe0);border-color:rgba(255,255,255,.25);font-weight:600}
+  button.ghost{background:transparent;padding:6px 10px;font-size:12px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 2px}
+  .hint{font-size:11.5px;color:var(--dim);margin:8px 0 0}
+  .stack{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .canvas-wrap{position:relative;display:flex;align-items:center;justify-content:center;
+    background:#0b0d12;border:1px solid var(--line);border-radius:16px;padding:12px;overflow:hidden}
+  .canvas-wrap.drag{border-color:var(--acc);background:#101827}
+  canvas#preview{max-width:100%;max-height:68vh;border-radius:12px;background:#000;
+    box-shadow:0 24px 70px rgba(0,0,0,.65);display:block}
+  .transport{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+  .transport input[type=range]{flex:1 1 200px;min-width:120px}
+  .time{font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--dim);min-width:96px;text-align:center}
+  .result{margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    background:rgba(0,255,170,.06);border:1px solid rgba(0,255,170,.25);border-radius:12px;padding:10px 12px;font-size:12.5px}
+  .result[hidden]{display:none}
+  .result a{color:#8ef0c8;font-weight:600}
+  .prog{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:10px}
+  .prog > i{display:block;height:100%;width:0%;border-radius:99px;
+    background:linear-gradient(90deg,#4f9dff,#7ce7c0);transition:width .12s linear}
+  .segs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}
+  .segs label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);
+    border:1px solid var(--line2);border-radius:9px;padding:6px 10px;cursor:pointer}
+  .segs input{accent-color:var(--acc)}
+  .icon-row{display:flex;gap:6px;align-items:center;margin:6px 0}
+  .icon-row select{flex:1 1 auto;min-width:0}
+  .icon-row input[type=file]{width:104px;flex:0 0 auto}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);
+    background:rgba(16,20,28,.96);border:1px solid var(--line2);color:var(--txt);
+    padding:10px 16px;border-radius:12px;font-size:12.5px;opacity:0;pointer-events:none;
+    transition:.22s;z-index:50;max-width:min(90vw,460px)}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  #srcVideo{position:absolute;left:0;top:0;width:2px;height:2px;opacity:.001;pointer-events:none}
+  .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;
+    background:rgba(255,255,255,.08);padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo" aria-hidden="true"></div>
+  <div>
+    <h1>Liquid Glass Dock Composer</h1>
+    <p>Impor video wallpaper &rarr; atur tata letak dock kaca &rarr; bandingkan dengan guide screenshot &rarr; ekspor video.</p>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="panel">
+
+    <details open>
+      <summary>1. Video sumber</summary>
+      <div class="sec">
+        <input id="fileVideo" type="file" accept="video/*" />
+        <p class="hint" id="videoInfo">Belum ada video. Kamu juga bisa drag &amp; drop file video ke area pratinjau.</p>
+      </div>
+    </details>
+
+    <details open>
+      <summary>2. Tata letak dock</summary>
+      <div class="sec">
+        <div class="btnrow">
+          <button type="button" class="ghost" data-preset="clear">Kaca jernih</button>
+          <button type="button" class="ghost" data-preset="frost">Frosted</button>
+          <button type="button" class="ghost" data-preset="dark">Gelap</button>
+        </div>
+
+        <div class="row">
+          <label for="s-height">Ketinggian dock</label>
+          <span class="val" data-out="dock.height"></span>
+          <input id="s-height" type="range" min="0.05" max="0.22" step="0.002" data-bind="dock.height" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-radius">Sudut membulat</label>
+          <span class="val" data-out="dock.radius"></span>
+          <input id="s-radius" type="range" min="0" max="0.5" step="0.01" data-bind="dock.radius" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-bottom">Jarak dari bawah</label>
+          <span class="val" data-out="dock.bottom"></span>
+          <input id="s-bottom" type="range" min="0" max="0.3" step="0.002" data-bind="dock.bottom" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-alignx">Posisi horizontal</label>
+          <span class="val" data-out="dock.alignX"></span>
+          <input id="s-alignx" type="range" min="0" max="1" step="0.005" data-bind="dock.alignX" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-icon">Ukuran ikon</label>
+          <span class="val" data-out="dock.iconScale"></span>
+          <input id="s-icon" type="range" min="0.3" max="0.95" step="0.01" data-bind="dock.iconScale" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-gap">Jarak antar ikon</label>
+          <span class="val" data-out="dock.gap"></span>
+          <input id="s-gap" type="range" min="0.02" max="0.45" step="0.005" data-bind="dock.gap" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-padx">Padding samping</label>
+          <span class="val" data-out="dock.padX"></span>
+          <input id="s-padx" type="range" min="0.08" max="0.95" step="0.005" data-bind="dock.padX" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-iconr">Radius ikon</label>
+          <span class="val" data-out="dock.iconRadius"></span>
+          <input id="s-iconr" type="range" min="0" max="0.5" step="0.01" data-bind="dock.iconRadius" data-fmt="pct" />
+        </div>
+
+        <div class="row">
+          <label for="s-blur">Blur kaca</label>
+          <span class="val" data-out="dock.blur"></span>
+          <input id="s-blur" type="range" min="0" max="0.06" step="0.001" data-bind="dock.blur" data-fmt="px" />
+        </div>
+        <div class="row">
+          <label for="s-tint">Kekuatan tint</label>
+          <span class="val" data-out="dock.tint"></span>
+          <input id="s-tint" type="range" min="0" max="0.7" step="0.01" data-bind="dock.tint" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-tintcolor">Warna tint</label>
+          <span class="val">hex</span>
+          <input id="s-tintcolor" type="color" data-bind="dock.tintColor" data-fmt="raw" />
+        </div>
+        <div class="row">
+          <label for="s-border">Ketebalan rim</label>
+          <span class="val" data-out="dock.border"></span>
+          <input id="s-border" type="range" min="0" max="1" step="0.01" data-bind="dock.border" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-shadow">Bayangan</label>
+          <span class="val" data-out="dock.shadow"></span>
+          <input id="s-shadow" type="range" min="0" max="1" step="0.01" data-bind="dock.shadow" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-refract">Refraksi tepi</label>
+          <span class="val" data-out="dock.refract"></span>
+          <input id="s-refract" type="range" min="0" max="1" step="0.01" data-bind="dock.refract" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-opacity">Opasitas dock</label>
+          <span class="val" data-out="dock.opacity"></span>
+          <input id="s-opacity" type="range" min="0" max="1" step="0.01" data-bind="dock.opacity" data-fmt="pct" />
+        </div>
+        <div class="row">
+          <label for="s-sweep">Kilau bergerak</label>
+          <span class="val">on/off</span>
+          <input id="s-sweep" type="checkbox" data-bind="dock.sweep" data-fmt="none" />
+        </div>
+      </div>
+    </details>
+
+    <details>
+      <summary>3. Ikon dock</summary>
+      <div class="sec">
+        <div id="iconList"></div>
+        <div class="btnrow">
+          <button type="button" class="ghost" id="btnAddIcon">Tambah ikon</button>
+          <button type="button" class="ghost" id="btnClearIcons">Kosongkan</button>
+        </div>
+        <p class="hint">Pilih aplikasi bawaan atau unggah PNG/JPG ikon sendiri (akan dipotong persegi membulat).</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>4. Banding &amp; guide screenshot</summary>
+      <div class="sec">
+        <div class="segs" role="radiogroup" aria-label="Mode perbandingan">
+          <label><input type="radio" name="cmp" value="off" /> Mati</label>
+          <label><input type="radio" name="cmp" value="guide" /> Guide screenshot</label>
+          <label><input type="radio" name="cmp" value="split" /> Geser (asli vs hasil)</label>
+        </div>
+
+        <p class="hint">Unggah screenshot homescreen (mis. dari HP atau referensi iOS) lalu geser dock kamu sampai posisinya pas di atas guide. Guide tidak ikut ter-ekspor.</p>
+        <input id="fileGuide" type="file" accept="image/*" />
+        <p class="hint" id="guideInfo">Belum ada guide screenshot.</p>
+
+        <div class="row">
+          <label for="g-opacity">Opasitas guide</label>
+          <span class="val" data-out="guide.opacity"></span>
+          <input id="g-opacity" type="range" min="0" max="1" step="0.02" data-bind="guide.opacity" data-fmt="pct" data-guide="1" />
+        </div>
+        <div class="row">
+          <label for="g-scale">Skala guide</label>
+          <span class="val" data-out="guide.scale"></span>
+          <input id="g-scale" type="range" min="0.2" max="2.5" step="0.01" data-bind="guide.scale" data-fmt="num" data-guide="1" />
+        </div>
+        <div class="row">
+          <label for="g-x">Geser guide X</label>
+          <span class="val" data-out="guide.x"></span>
+          <input id="g-x" type="range" min="-0.5" max="0.5" step="0.005" data-bind="guide.x" data-fmt="pct" data-guide="1" />
+        </div>
+        <div class="row">
+          <label for="g-y">Geser guide Y</label>
+          <span class="val" data-out="guide.y"></span>
+          <input id="g-y" type="range" min="-0.5" max="0.5" step="0.005" data-bind="guide.y" data-fmt="pct" data-guide="1" />
+        </div>
+        <div class="row">
+          <label for="g-blend">Mode campur</label>
+          <span class="val">blend</span>
+          <select id="g-blend">
+            <option value="normal">Normal</option>
+            <option value="difference">Difference (paling presisi)</option>
+            <option value="screen">Screen</option>
+            <option value="luminosity">Luminosity</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <label for="cmp-split">Posisi garis banding</label>
+          <span class="val" data-out="compare.split"></span>
+          <input id="cmp-split" type="range" min="0.02" max="0.98" step="0.01" data-bind="compare.split" data-fmt="pct" />
+        </div>
+      </div>
+    </details>
+
+    <details>
+      <summary>5. Ekspor video</summary>
+      <div class="sec">
+        <div class="row">
+          <label for="e-res">Resolusi</label>
+          <span class="val">px</span>
+          <select id="e-res" data-bind="exp.resolution" data-fmt="none">
+            <option value="origin">Asli (maks 2560)</option>
+            <option value="fhd">1080p</option>
+            <option value="hd">720p</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="e-fps">FPS</label>
+          <span class="val">fps</span>
+          <select id="e-fps" data-bind="exp.fps" data-fmt="none">
+            <option value="24">24</option>
+            <option value="30">30</option>
+            <option value="60">60</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="e-bitrate">Bitrate (Mbps)</label>
+          <span class="val" data-out="exp.bitrate"></span>
+          <input id="e-bitrate" type="range" min="4" max="40" step="1" data-bind="exp.bitrate" data-fmt="int" />
+        </div>
+        <div class="row">
+          <label for="e-loops">Jumlah putar ulang</label>
+          <span class="val" data-out="exp.loops"></span>
+          <input id="e-loops" type="range" min="1" max="4" step="1" data-bind="exp.loops" data-fmt="int" />
+        </div>
+        <div class="row">
+          <label for="e-audio">Sertakan audio</label>
+          <span class="val">on/off</span>
+          <input id="e-audio" type="checkbox" data-bind="exp.audio" data-fmt="none" />
+        </div>
+
+        <div class="btnrow">
+          <button type="button" class="primary" id="btnExport">Ekspor video</button>
+          <button type="button" class="ghost" id="btnCancel" hidden>Batalkan</button>
+        </div>
+
+        <div class="prog" id="progWrap" hidden><i id="progBar"></i></div>
+        <p class="hint" id="exportInfo">Ekspor berjalan real-time (selama durasi video), jadi biarkan tab ini tetap aktif dan terlihat.</p>
+
+        <div class="result" id="result" hidden>
+          <a id="dlLink" href="#" download>Unduh video</a>
+          <span id="dlInfo"></span>
+        </div>
+      </div>
+    </details>
+
+  </aside>
+
+  <section class="stack">
+    <div class="canvas-wrap" id="dropZone">
+      <canvas id="preview" width="1080" height="1920" aria-label="Pratinjau dock"></canvas>
+    </div>
+
+    <div class="transport">
+      <button type="button" class="primary" id="btnPlay" disabled>Putar</button>
+      <button type="button" class="ghost" id="btnRaw" disabled>Tahan: lihat asli</button>
+      <span class="time" id="timeLabel">00:00 / 00:00</span>
+      <input id="seek" type="range" min="0" max="1" step="0.001" value="0" disabled aria-label="Posisi video" />
+    </div>
+
+    <p class="hint">
+      Format hasil: <span class="kbd">mp4</span> bila didukung browser, jika tidak <span class="kbd">webm (VP9)</span>.
+      Keduanya diterima Wallpaper Engine Android. Untuk loop mulus, pakai video sumber yang sudah berputar mulus dan biarkan jumlah putar ulang = 1.
+    </p>
+  </section>
+</main>
+
+<video id="srcVideo" playsinline preload="auto"></video>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- elemen ---------- */
+  var els = {
+    preview: document.getElementById('preview'),
+    video: document.getElementById('srcVideo'),
+    fileVideo: document.getElementById('fileVideo'),
+    videoInfo: document.getElementById('videoInfo'),
+    iconList: document.getElementById('iconList'),
+    btnAddIcon: document.getElementById('btnAddIcon'),
+    btnClearIcons: document.getElementById('btnClearIcons'),
+    fileGuide: document.getElementById('fileGuide'),
+    guideInfo: document.getElementById('guideInfo'),
+    gBlend: document.getElementById('g-blend'),
+    btnPlay: document.getElementById('btnPlay'),
+    btnRaw: document.getElementById('btnRaw'),
+    seek: document.getElementById('seek'),
+    timeLabel: document.getElementById('timeLabel'),
+    btnExport: document.getElementById('btnExport'),
+    btnCancel: document.getElementById('btnCancel'),
+    progWrap: document.getElementById('progWrap'),
+    progBar: document.getElementById('progBar'),
+    exportInfo: document.getElementById('exportInfo'),
+    result: document.getElementById('result'),
+    dlLink: document.getElementById('dlLink'),
+    dlInfo: document.getElementById('dlInfo'),
+    dropZone: document.getElementById('dropZone'),
+    toast: document.getElementById('toast')
+  };
+
+  /* ---------- state ---------- */
+  var state = {
+    dock: {
+      alignX: 0.5, bottom: 0.055, height: 0.118, radius: 0.46,
+      iconScale: 0.64, gap: 0.16, padX: 0.34, iconRadius: 0.24,
+      blur: 0.022, tint: 0.16, tintColor: '#ffffff',
+      border: 0.35, shadow: 0.5, refract: 0.6, opacity: 1, sweep: true
+    },
+    guide: { opacity: 0.5, scale: 1, x: 0, y: 0, img: null, blend: 'normal' },
+    compare: { mode: 'off', split: 0.5 },
+    exp: { resolution: 'fhd', fps: 30, bitrate: 12, loops: 1, audio: true },
+    video: { loaded: false, w: 0, h: 0, duration: 0, name: '' },
+    playing: false,
+    exporting: false,
+    tempRaw: false
+  };
+
+  var APPS = [
+    { id: 'phone',    label: 'Telepon',  c1: '#5be87a', c2: '#0f9d58', glyph: 'phone' },
+    { id: 'message',  label: 'Pesan',    c1: '#7ef58a', c2: '#12b34a', glyph: 'message' },
+    { id: 'browser',  label: 'Browser',  c1: '#7bc0ff', c2: '#1b5fd8', glyph: 'browser' },
+    { id: 'camera',   label: 'Kamera',   c1: '#a6b2bf', c2: '#39424c', glyph: 'camera' },
+    { id: 'music',    label: 'Musik',    c1: '#ff6f7d', c2: '#c9184a', glyph: 'music' },
+    { id: 'gallery',  label: 'Galeri',   c1: '#ffd166', c2: '#e8871e', glyph: 'gallery' },
+    { id: 'clock',    label: 'Jam',      c1: '#3a4048', c2: '#0b0d10', glyph: 'clock' },
+    { id: 'settings', label: 'Setelan',  c1: '#a9b4c0', c2: '#4a5560', glyph: 'settings' },
+    { id: 'maps',     label: 'Peta',     c1: '#7ee0a8', c2: '#1f8a4c', glyph: 'maps' },
+    { id: 'mail',     label: 'Email',    c1: '#8fd0ff', c2: '#2b6cb0', glyph: 'mail' }
+  ];
+
+  var icons = ['phone', 'message', 'browser', 'camera', 'music'].map(function (id) {
+    return { app: id, img: null, url: null };
+  });
+
+  /* ---------- kanvas kerja ---------- */
+  var FW = 1080, FH = 1920;
+  var frameCanvas = document.createElement('canvas');
+  var blurCanvas = document.createElement('canvas');
+  var smallCanvas = document.createElement('canvas');
+  var needsRender = true;
+
+  var SUPPORTS_FILTER = (function () {
+    try { return typeof document.createElement('canvas').getContext('2d').filter === 'string'; }
+    catch (e) { return false; }
+  })();
+
+  /* ---------- util ---------- */
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+
+  function getDeep(path) {
+    var p = path.split('.'), o = state, i;
+    for (i = 0; i < p.length - 1; i++) { o = o[p[i]]; if (!o) return undefined; }
+    return o[p[p.length - 1]];
+  }
+  function setDeep(path, val) {
+    var p = path.split('.'), o = state, i;
+    for (i = 0; i < p.length - 1; i++) { o = o[p[i]]; }
+    o[p[p.length - 1]] = val;
+  }
+
+  function rr(path, x, y, w, h, r) {
+    var rad = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+    path.moveTo(x + rad, y);
+    path.lineTo(x + w - rad, y);
+    path.arcTo(x + w, y, x + w, y + rad, rad);
+    path.lineTo(x + w, y + h - rad);
+    path.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+    path.lineTo(x + rad, y + h);
+    path.arcTo(x, y + h, x, y + h - rad, rad);
+    path.lineTo(x, y + rad);
+    path.arcTo(x, y, x + rad, y, rad);
+    path.closePath();
+    return path;
+  }
+  function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    rr(ctx, x, y, w, h, r);
+    return ctx;
+  }
+
+  function hexToRgb(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    if (!m) return { r: 255, g: 255, b: 255 };
+    var n = parseInt(m[1], 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+  function rgba(rgb, a) { return 'rgba(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ',' + a + ')'; }
+
+  var toastTimer = null;
+  function toast(msg) {
+    els.toast.textContent = String(msg);
+    els.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { els.toast.classList.remove('show'); }, 3400);
+  }
+
+  function fmtTime(t) {
+    if (!isNum(t) || t < 0) t = 0;
+    var m = Math.floor(t / 60), s = Math.floor(t % 60);
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  /* ---------- ukuran kanvas ---------- */
+  function setCanvasSize(w, h) {
+    w = Math.max(2, Math.round(w) - (Math.round(w) % 2));
+    h = Math.max(2, Math.round(h) - (Math.round(h) % 2));
+    if (w === FW && h === FH && frameCanvas.width === w && frameCanvas.height === h) return;
+    FW = w; FH = h;
+    els.preview.width = w;
+    els.preview.height = h;
+    frameCanvas.width = w;
+    frameCanvas.height = h;
+    blurCanvas.width = 0;
+    blurCanvas.height = 0;
+    needsRender = true;
+  }
+
+  function applyResolution() {
+    if (!state.video.loaded) return;
+    var caps = { origin: 2560, fhd: 1920, hd: 1280 };
+    var cap = caps[state.exp.resolution] || 1920;
+    var longest = Math.max(state.video.w, state.video.h);
+    var k = Math.min(1, cap / longest);
+    setCanvasSize(state.video.w * k, state.video.h * k);
+  }
+
+  /* ---------- video ---------- */
+  var objectUrl = null;
+
+  function loadVideoFile(file) {
+    if (!file) return;
+    if (!/^video\//i.test(file.type || '') && !/\.(mp4|webm|mov|m4v|mkv)$/i.test(file.name || '')) {
+      toast('File harus berupa video.');
+      return;
+    }
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = URL.createObjectURL(file);
+    state.video.name = file.name || 'video';
+    els.video.src = objectUrl;
+    els.video.load();
+  }
+
+  els.fileVideo.addEventListener('change', function () {
+    var f = els.fileVideo.files && els.fileVideo.files[0];
+    if (f) loadVideoFile(f);
+  });
+
+  els.video.addEventListener('loadedmetadata', function () {
+    var vw = els.video.videoWidth, vh = els.video.videoHeight;
+    if (!vw || !vh) { toast('Video tidak bisa dibaca.'); return; }
+    state.video.loaded = true;
+    state.video.w = vw;
+    state.video.h = vh;
+    state.video.duration = isFinite(els.video.duration) ? els.video.duration : 0;
+    applyResolution();
+    els.video.currentTime = 0;
+    els.seek.max = String(state.video.duration || 1);
+    els.seek.value = '0';
+    els.seek.disabled = false;
+    els.btnPlay.disabled = false;
+    els.btnRaw.disabled = false;
+    els.videoInfo.textContent = state.video.name + ' | ' + vw + 'x' + vh + ' | ' + fmtTime(state.video.duration) +
+      ' | kanvas ' + FW + 'x' + FH + ' | blur: ' + (SUPPORTS_FILTER ? 'akselerasi penuh' : 'mode kompatibilitas');
+    updateTimeUI();
+    needsRender = true;
+  });
+
+  els.video.addEventListener('error', function () {
+    if (els.video.src) toast('Gagal memuat video. Coba format MP4 (H.264) atau WebM.');
+  });
+
+  els.video.addEventListener('play', function () { state.playing = true; updatePlayBtn(); });
+  els.video.addEventListener('pause', function () { state.playing = false; updatePlayBtn(); needsRender = true; });
+  els.video.addEventListener('seeked', function () { needsRender = true; });
+  els.video.addEventListener('loadeddata', function () { needsRender = true; });
+  els.video.addEventListener('canplay', function () { needsRender = true; });
+  els.video.addEventListener('timeupdate', function () {
+    if (dragSeek) return;
+    els.seek.value = String(els.video.currentTime);
+    updateTimeUI();
+  });
+  els.video.addEventListener('ended', onVideoEnded);
+
+  function onVideoEnded() {
+    if (exportState) {
+      exportState.loops += 1;
+      if (exportState.loops < state.exp.loops) {
+        els.video.currentTime = 0;
+        var p = els.video.play();
+        if (p && p.catch) p.catch(function () {});
+      } else {
+        setTimeout(function () {
+          try { exportState && exportState.rec.stop(); } catch (e) { /* noop */ }
+        }, 140);
+      }
+      return;
+    }
+    state.playing = false;
+    updatePlayBtn();
+    needsRender = true;
+  }
+
+  function updatePlayBtn() {
+    els.btnPlay.textContent = state.playing ? 'Jeda' : 'Putar';
+  }
+
+  function updateTimeUI() {
+    els.timeLabel.textContent = fmtTime(els.video.currentTime) + ' / ' + fmtTime(state.video.duration);
+  }
+
+  function togglePlay() {
+    if (!state.video.loaded || state.exporting) return;
+    if (state.playing) { els.video.pause(); }
+    else { var p = els.video.play(); if (p && p.catch) p.catch(function () { toast('Playback diblokir browser. Klik sekali lagi.'); }); }
+  }
+  els.btnPlay.addEventListener('click', togglePlay);
+
+  els.seek.addEventListener('input', function () {
+    if (!state.video.loaded || state.exporting) return;
+    dragSeek = true;
+    var t = parseFloat(els.seek.value);
+    if (isNum(t)) { els.video.currentTime = clamp(t, 0, state.video.duration); updateTimeUI(); }
+  });
+  els.seek.addEventListener('change', function () { dragSeek = false; });
+
+  var dragSeek = false;
+
+  /* tombol tahan untuk melihat frame asli */
+  function rawOn() { state.tempRaw = true; needsRender = true; }
+  function rawOff() { state.tempRaw = false; needsRender = true; }
+  els.btnRaw.addEventListener('pointerdown', rawOn);
+  els.btnRaw.addEventListener('pointerup', rawOff);
+  els.btnRaw.addEventListener('pointerleave', rawOff);
+  els.btnRaw.addEventListener('pointercancel', rawOff);
+  els.btnRaw.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') rawOn(); });
+  els.btnRaw.addEventListener('keyup', rawOff);
+
+  /* drag & drop */
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    els.dropZone.addEventListener(ev, function (e) { e.preventDefault(); els.dropZone.classList.add('drag'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    els.dropZone.addEventListener(ev, function () { els.dropZone.classList.remove('drag'); });
+  });
+  els.dropZone.addEventListener('drop', function (e) {
+    e.preventDefault();
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    if (/^video\//i.test(f.type || '')) loadVideoFile(f);
+    else if (/^image\//i.test(f.type || '')) loadGuideFile(f);
+    else toast('Hanya file video atau gambar yang didukung.');
+  });
+
+  /* ---------- guide screenshot ---------- */
+  var guideUrl = null;
+  function loadGuideFile(file) {
+    if (!file) return;
+    if (!/^image\//i.test(file.type || '')) { toast('Guide harus berupa gambar.'); return; }
+    if (guideUrl) URL.revokeObjectURL(guideUrl);
+    guideUrl = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      state.guide.img = img;
+      els.guideInfo.textContent = (file.name || 'guide') + ' | ' + img.naturalWidth + 'x' + img.naturalHeight;
+      setCompareMode('guide');
+      needsRender = true;
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(guideUrl);
+      guideUrl = null;
+      toast('Gagal memuat gambar guide.');
+    };
+    img.src = guideUrl;
+  }
+  els.fileGuide.addEventListener('change', function () {
+    var f = els.fileGuide.files && els.fileGuide.files[0];
+    if (f) loadGuideFile(f);
+  });
+  els.gBlend.addEventListener('change', function () {
+    state.guide.blend = els.gBlend.value;
+    needsRender = true;
+  });
+
+  function setCompareMode(mode) {
+    state.compare.mode = mode;
+    var radios = document.querySelectorAll('input[name="cmp"]');
+    Array.prototype.forEach.call(radios, function (r) { r.checked = (r.value === mode); });
+    needsRender = true;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="cmp"]'), function (r) {
+    r.addEventListener('change', function () { if (r.checked) setCompareMode(r.value); });
+  });
+
+  /* ---------- ikon ---------- */
+  function renderIconList() {
+    els.iconList.textContent = '';
+    icons.forEach(function (ic, idx) {
+      var row = document.createElement('div');
+      row.className = 'icon-row';
+
+      var sel = document.createElement('select');
+      APPS.forEach(function (a) {
+        var o = document.createElement('option');
+        o.value = a.id;
+        o.textContent = a.label;
+        sel.appendChild(o);
+      });
+      sel.value = ic.app;
+      sel.addEventListener('change', function () { ic.app = sel.value; ic.img = null; needsRender = true; });
+
+      var file = document.createElement('input');
+      file.type = 'file';
+      file.accept = 'image/*';
+      file.title = 'Unggah ikon sendiri';
+      file.addEventListener('change', function () {
+        var f = file.files && file.files[0];
+        if (!f) return;
+        if (!/^image\//i.test(f.type || '')) { toast('File ikon harus gambar.'); return; }
+        if (ic.url) URL.revokeObjectURL(ic.url);
+        var url = URL.createObjectURL(f);
+        var img = new Image();
+        img.onload = function () { ic.img = img; needsRender = true; };
+        img.onerror = function () { URL.revokeObjectURL(url); toast('Gambar ikon gagal dimuat.'); };
+        img.src = url;
+        ic.url = url;
+      });
+
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'ghost';
+      del.textContent = 'Hapus';
+      del.addEventListener('click', function () {
+        if (ic.url) URL.revokeObjectURL(ic.url);
+        icons.splice(idx, 1);
+        renderIconList();
+        needsRender = true;
+      });
+
+      row.appendChild(sel);
+      row.appendChild(file);
+      row.appendChild(del);
+      els.iconList.appendChild(row);
+    });
+  }
+
+  els.btnAddIcon.addEventListener('click', function () {
+    if (icons.length >= 8) { toast('Maksimal 8 ikon.'); return; }
+    var used = icons.map(function (i) { return i.app; });
+    var next = APPS.filter(function (a) { return used.indexOf(a.id) === -1; })[0] || APPS[0];
+    icons.push({ app: next.id, img: null, url: null });
+    renderIconList();
+    needsRender = true;
+  });
+  els.btnClearIcons.addEventListener('click', function () {
+    icons.forEach(function (ic) { if (ic.url) URL.revokeObjectURL(ic.url); });
+    icons.length = 0;
+    renderIconList();
+    needsRender = true;
+  });
+
+  /* ---------- geometri dock ---------- */
+  function geometry() {
+    var d = state.dock;
+    var h = d.height * FH;
+    var r = clamp(d.radius * h, 0, h / 2);
+    var n = icons.length;
+    var iconSize = d.iconScale * h;
+    var gap = d.gap * h;
+    var padX = d.padX * h;
+
+    var width = n > 0 ? padX * 2 + n * iconSize + (n - 1) * gap : h * 2.1;
+    var maxW = FW * 0.94;
+    if (width > maxW) {
+      var k = maxW / width;
+      iconSize *= k; gap *= k; padX *= k;
+      width = n > 0 ? padX * 2 + n * iconSize + (n - 1) * gap : h * 2.1;
+    }
+    var x = d.alignX * FW - width / 2;
+    x = clamp(x, FW * 0.015, Math.max(FW * 0.015, FW * 0.985 - width));
+    var y = FH - d.bottom * FH - h;
+    y = clamp(y, 0, Math.max(0, FH - h));
+    return { x: x, y: y, w: width, h: h, r: r, iconSize: iconSize, gap: gap, padX: padX };
+  }
+
+  /* ---------- glyph ikon ---------- */
+  function drawGlyph(ctx, kind, cx, cy, s, hole) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#fff';
+    ctx.lineCap = 'round';
+    var u = s;
+    switch (kind) {
+      case 'phone':
+        ctx.lineWidth = u * 0.065;
+        roundRectPath(ctx, -u * 0.14, -u * 0.25, u * 0.28, u * 0.5, u * 0.075);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, u * 0.16, u * 0.032, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'message':
+        ctx.beginPath(); rr(ctx, -u * 0.24, -u * 0.2, u * 0.48, u * 0.34, u * 0.11); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-u * 0.12, u * 0.12); ctx.lineTo(-u * 0.2, u * 0.25); ctx.lineTo(-u * 0.02, u * 0.14);
+        ctx.closePath(); ctx.fill();
+        break;
+      case 'camera':
+        ctx.lineWidth = u * 0.058;
+        roundRectPath(ctx, -u * 0.27, -u * 0.16, u * 0.54, u * 0.36, u * 0.09); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, u * 0.02, u * 0.085, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(u * 0.17, -u * 0.09, u * 0.022, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); rr(ctx, -u * 0.11, -u * 0.23, u * 0.22, u * 0.075, u * 0.025); ctx.fill();
+        break;
+      case 'music':
+        ctx.beginPath(); ctx.arc(-u * 0.09, u * 0.15, u * 0.08, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(u * 0.15, u * 0.1, u * 0.08, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.rect(-u * 0.035, -u * 0.2, u * 0.06, u * 0.35); ctx.fill();
+        ctx.beginPath(); ctx.rect(u * 0.205, -u * 0.25, u * 0.06, u * 0.35); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-u * 0.035, -u * 0.2); ctx.lineTo(u * 0.265, -u * 0.25);
+        ctx.lineTo(u * 0.265, -u * 0.13); ctx.lineTo(-u * 0.035, -u * 0.08);
+        ctx.closePath(); ctx.fill();
+        break;
+      case 'browser':
+        ctx.lineWidth = u * 0.055;
+        ctx.beginPath(); ctx.arc(0, 0, u * 0.23, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0, 0, u * 0.095, u * 0.23, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-u * 0.22, 0); ctx.lineTo(u * 0.22, 0); ctx.stroke();
+        break;
+      case 'gallery':
+        ctx.beginPath();
+        ctx.moveTo(-u * 0.25, u * 0.17); ctx.lineTo(-u * 0.06, -u * 0.09);
+        ctx.lineTo(u * 0.06, u * 0.09); ctx.lineTo(u * 0.15, -u * 0.03);
+        ctx.lineTo(u * 0.27, u * 0.17); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.arc(u * 0.15, -u * 0.16, u * 0.055, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'clock':
+        ctx.lineWidth = u * 0.055;
+        ctx.beginPath(); ctx.arc(0, 0, u * 0.23, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -u * 0.14); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(u * 0.11, u * 0.05); ctx.stroke();
+        break;
+      case 'settings':
+        ctx.beginPath(); ctx.arc(0, 0, u * 0.1, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, u * 0.21, 0, Math.PI * 2);
+        ctx.lineWidth = u * 0.055; ctx.stroke();
+        for (var i = 0; i < 8; i++) {
+          ctx.save();
+          ctx.rotate(i * Math.PI / 4);
+          ctx.beginPath(); rr(ctx, -u * 0.035, -u * 0.28, u * 0.07, u * 0.1, u * 0.025); ctx.fill();
+          ctx.restore();
+        }
+        break;
+      case 'maps':
+        ctx.beginPath(); ctx.arc(0, -u * 0.07, u * 0.16, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-u * 0.115, u * 0.03); ctx.lineTo(u * 0.115, u * 0.03); ctx.lineTo(0, u * 0.28);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = hole;
+        ctx.beginPath(); ctx.arc(0, -u * 0.07, u * 0.062, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'mail':
+        ctx.lineWidth = u * 0.055;
+        roundRectPath(ctx, -u * 0.24, -u * 0.17, u * 0.48, u * 0.34, u * 0.075); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-u * 0.22, -u * 0.13); ctx.lineTo(0, u * 0.03); ctx.lineTo(u * 0.22, -u * 0.13);
+        ctx.stroke();
+        break;
+      default:
+        ctx.beginPath(); ctx.arc(0, 0, u * 0.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawIcon(ctx, ic, x, y, s) {
+    var app = APPS.filter(function (a) { return a.id === ic.app; })[0] || APPS[0];
+    var r = clamp(state.dock.iconRadius * s, 0, s / 2);
+
+    ctx.save();
+    roundRectPath(ctx, x, y, s, s, r);
+    ctx.clip();
+
+    if (ic.img && ic.img.complete && ic.img.naturalWidth) {
+      var iw = ic.img.naturalWidth, ih = ic.img.naturalHeight;
+      var k = Math.max(s / iw, s / ih);
+      ctx.drawImage(ic.img, x + (s - iw * k) / 2, y + (s - ih * k) / 2, iw * k, ih * k);
+    } else {
+      var g = ctx.createLinearGradient(x, y, x + s, y + s);
+      g.addColorStop(0, app.c1);
+      g.addColorStop(1, app.c2);
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, s, s);
+      drawGlyph(ctx, app.glyph, x + s / 2, y + s / 2, s, app.c2);
+    }
+
+    var gl = ctx.createLinearGradient(x, y, x, y + s);
+    gl.addColorStop(0, 'rgba(255,255,255,0.22)');
+    gl.addColorStop(0.5, 'rgba(255,255,255,0.03)');
+    gl.addColorStop(1, 'rgba(0,0,0,0.18)');
+    ctx.fillStyle = gl;
+    ctx.fillRect(x, y, s, s);
+    ctx.restore();
+
+    ctx.save();
+    roundRectPath(ctx, x + 0.5, y + 0.5, s - 1, s - 1, Math.max(0, r - 0.5));
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = Math.max(1, s * 0.014);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /* ---------- frame video ---------- */
+  function drawFrame() {
+    if (!state.video.loaded || els.video.readyState < 2) return false;
+    var vw = els.video.videoWidth, vh = els.video.videoHeight;
+    if (!vw || !vh) return false;
+    var f = frameCanvas.getContext('2d');
+    f.setTransform(1, 0, 0, 1, 0, 0);
+    f.clearRect(0, 0, FW, FH);
+    var k = Math.max(FW / vw, FH / vh);
+    var dw = vw * k, dh = vh * k;
+    f.imageSmoothingEnabled = true;
+    f.imageSmoothingQuality = 'high';
+    f.drawImage(els.video, (FW - dw) / 2, (FH - dh) / 2, dw, dh);
+    return true;
+  }
+
+  function getBlurredBackdrop(g, blurPx, m) {
+    var bw = Math.max(1, Math.ceil(g.w + 2 * m));
+    var bh = Math.max(1, Math.ceil(g.h + 2 * m));
+    if (blurCanvas.width !== bw || blurCanvas.height !== bh) {
+      blurCanvas.width = bw;
+      blurCanvas.height = bh;
+    }
+    var b = blurCanvas.getContext('2d');
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    b.clearRect(0, 0, bw, bh);
+    var sx = g.x - m, sy = g.y - m;
+
+    if (SUPPORTS_FILTER) {
+      b.filter = 'blur(' + blurPx.toFixed(2) + 'px)';
+      b.drawImage(frameCanvas, sx, sy, bw, bh, 0, 0, bw, bh);
+      b.filter = 'none';
+    } else {
+      var f = Math.max(1, blurPx / 3);
+      var sw = Math.max(2, Math.round(bw / f));
+      var sh = Math.max(2, Math.round(bh / f));
+      if (smallCanvas.width !== sw || smallCanvas.height !== sh) {
+        smallCanvas.width = sw;
+        smallCanvas.height = sh;
+      }
+      var s = smallCanvas.getContext('2d');
+      s.clearRect(0, 0, sw, sh);
+      s.imageSmoothingEnabled = true;
+      s.imageSmoothingQuality = 'high';
+      s.drawImage(frameCanvas, sx, sy, bw, bh, 0, 0, sw, sh);
+      b.imageSmoothingEnabled = true;
+      b.imageSmoothingQuality = 'high';
+      b.drawImage(smallCanvas, 0, 0, sw, sh, 0, 0, bw, bh);
+    }
+    return blurCanvas;
+  }
+
+  /* ---------- dock ---------- */
+  function drawDock(ctx) {
+    var d = state.dock;
+    var g = geometry();
+    if (g.w <= 1 || g.h <= 1) return;
+
+    var tintRgb = hexToRgb(d.tintColor);
+    var blurPx = Math.max(0, d.blur * FH);
+    var m = Math.max(2, Math.ceil(blurPx * 2)) + 2;
+
+    ctx.save();
+    ctx.globalAlpha = clamp(d.opacity, 0, 1);
+
+    /* 1. bayangan jatuh */
+    if (d.shadow > 0.005) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,' + (0.55 * d.shadow).toFixed(3) + ')';
+      ctx.shadowBlur = Math.max(6, g.h * 0.55 * d.shadow);
+      ctx.shadowOffsetY = g.h * 0.14 * d.shadow;
+      roundRectPath(ctx, g.x, g.y, g.w, g.h, g.r);
+      ctx.fillStyle = 'rgba(0,0,0,0.92)';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /* 2. isi kaca (backdrop blur + tint) */
+    ctx.save();
+    roundRectPath(ctx, g.x, g.y, g.w, g.h, g.r);
+    ctx.clip();
+
+    var backdrop = null;
+    if (blurPx >= 0.5) {
+      backdrop = getBlurredBackdrop(g, blurPx, m);
+      ctx.drawImage(backdrop, g.x - m, g.y - m, g.w + 2 * m, g.h + 2 * m);
+    } else {
+      ctx.drawImage(frameCanvas, 0, 0);
+    }
+
+    /* 2b. refraksi tepi: cincin backdrop yang diperbesar */
+    if (backdrop && d.refract > 0.02) {
+      var ins = Math.max(2, g.h * 0.055);
+      var ring = new Path2D();
+      rr(ring, g.x, g.y, g.w, g.h, g.r);
+      rr(ring, g.x + ins, g.y + ins, g.w - 2 * ins, g.h - 2 * ins, Math.max(0, g.r - ins));
+      ctx.save();
+      ctx.clip(ring, 'evenodd');
+      var k = 1 + 0.09 * d.refract;
+      var cx = g.x + g.w / 2, cy = g.y + g.h / 2;
+      ctx.globalAlpha = ctx.globalAlpha * clamp(0.85 * d.refract, 0, 1);
+      ctx.translate(cx, cy);
+      ctx.scale(k, k);
+      ctx.translate(-cx, -cy);
+      ctx.drawImage(backdrop, g.x - m, g.y - m, g.w + 2 * m, g.h + 2 * m);
+      ctx.restore();
+
+      /* garis bevel tipis di batas cincin */
+      ctx.save();
+      roundRectPath(ctx, g.x + ins, g.y + ins, g.w - 2 * ins, g.h - 2 * ins, Math.max(0, g.r - ins));
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+      ctx.lineWidth = Math.max(1, g.h * 0.006);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /* 2c. tint + gradasi kedalaman */
+    ctx.fillStyle = rgba(tintRgb, clamp(d.tint, 0, 1).toFixed(3));
+    ctx.fillRect(g.x, g.y, g.w, g.h);
+
+    var vg = ctx.createLinearGradient(g.x, g.y, g.x, g.y + g.h);
+    vg.addColorStop(0, 'rgba(255,255,255,0.20)');
+    vg.addColorStop(0.34, 'rgba(255,255,255,0.045)');
+    vg.addColorStop(0.72, 'rgba(0,0,0,0.05)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.17)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(g.x, g.y, g.w, g.h);
+
+    /* 2d. kilau bergerak (deterministik terhadap waktu video) */
+    if (d.sweep) {
+      var t = els.video.currentTime || 0;
+      var p = ((t / 6) % 1 + 1) % 1;
+      var bandCx = g.x - g.w * 0.45 + p * (g.w * 1.9);
+      var bandW = Math.max(8, g.w * 0.22);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(bandCx, g.y + g.h / 2);
+      ctx.rotate(-0.32);
+      var sg = ctx.createLinearGradient(-bandW, 0, bandW, 0);
+      sg.addColorStop(0, 'rgba(255,255,255,0)');
+      sg.addColorStop(0.5, 'rgba(255,255,255,0.14)');
+      sg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(-bandW, -g.h * 1.2, bandW * 2, g.h * 2.4);
+      ctx.restore();
+    }
+
+    /* 2e. sorot specular kiri atas */
+    var hg = ctx.createRadialGradient(
+      g.x + g.w * 0.16, g.y + g.h * 0.02, 0,
+      g.x + g.w * 0.16, g.y + g.h * 0.02, Math.max(g.w * 0.55, g.h * 2.2)
+    );
+    hg.addColorStop(0, 'rgba(255,255,255,0.17)');
+    hg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hg;
+    ctx.fillRect(g.x, g.y, g.w, g.h);
+
+    ctx.restore(); /* akhir clip kaca */
+
+    /* 3. rim / border gradient */
+    var rim = clamp(d.border, 0, 1);
+    if (rim > 0.01) {
+      var bw = Math.max(1, g.h * 0.016);
+      ctx.save();
+      roundRectPath(ctx, g.x, g.y, g.w, g.h, g.r);
+      var lg = ctx.createLinearGradient(g.x, g.y, g.x + g.w * 0.45, g.y + g.h);
+      lg.addColorStop(0, 'rgba(255,255,255,' + (0.62 * rim).toFixed(3) + ')');
+      lg.addColorStop(0.35, 'rgba(255,255,255,' + (0.12 * rim).toFixed(3) + ')');
+      lg.addColorStop(0.7, 'rgba(255,255,255,' + (0.06 * rim).toFixed(3) + ')');
+      lg.addColorStop(1, 'rgba(255,255,255,' + (0.34 * rim).toFixed(3) + ')');
+      ctx.strokeStyle = lg;
+      ctx.lineWidth = bw * 1.3;
+      ctx.stroke();
+
+      /* bevel gelap di sisi dalam bawah */
+      roundRectPath(ctx, g.x + bw, g.y + bw, g.w - 2 * bw, g.h - 2 * bw, Math.max(0, g.r - bw));
+      var dg = ctx.createLinearGradient(g.x, g.y + g.h, g.x, g.y);
+      dg.addColorStop(0, 'rgba(0,0,0,' + (0.28 * rim).toFixed(3) + ')');
+      dg.addColorStop(0.42, 'rgba(0,0,0,0)');
+      ctx.strokeStyle = dg;
+      ctx.lineWidth = bw;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /* 4. ikon */
+    if (icons.length) {
+      var ix = g.x + g.padX;
+      var iy = g.y + (g.h - g.iconSize) / 2;
+      for (var i = 0; i < icons.length; i++) {
+        drawIcon(ctx, icons[i], ix, iy, g.iconSize);
+        ix += g.iconSize + g.gap;
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /* ---------- overlay perbandingan ---------- */
+  function drawGuide(ctx) {
+    var g = state.guide, img = g.img;
+    if (!img || !img.naturalWidth) return;
+    var w = FW * clamp(g.scale, 0.05, 5);
+    var h = w * (img.naturalHeight / img.naturalWidth);
+    var x = (FW - w) / 2 + g.x * FW;
+    var y = (FH - h) / 2 + g.y * FH;
+    ctx.save();
+    ctx.globalAlpha = clamp(g.opacity, 0, 1);
+    var blend = g.blend;
+    if (blend && blend !== 'normal') ctx.globalCompositeOperation = blend;
+    ctx.drawImage(img, x, y, w, h);
+    ctx.restore();
+  }
+
+  function drawSplit(ctx) {
+    var s = clamp(state.compare.split, 0, 1);
+    var px = FW * s;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, px, FH);
+    ctx.clip();
+    ctx.drawImage(frameCanvas, 0, 0);
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = Math.max(1, Math.round(FW * 0.0025));
+    ctx.setLineDash([Math.max(4, FH * 0.012), Math.max(4, FH * 0.012)]);
+    ctx.beginPath();
+    ctx.moveTo(px, 0);
+    ctx.lineTo(px, FH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '600 ' + Math.round(FH * 0.022) + 'px system-ui,-apple-system,sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.textBaseline = 'top';
+    ctx.fillText('ASLI', FW * 0.03, FH * 0.02);
+    var label = 'HASIL';
+    var tw = ctx.measureText(label).width;
+    ctx.fillText(label, FW * 0.97 - tw, FH * 0.02);
+    ctx.restore();
+  }
+
+  function drawPlaceholder(ctx) {
+    ctx.save();
+    ctx.fillStyle = '#0b0d12';
+    ctx.fillRect(0, 0, FW, FH);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 ' + Math.round(FH * 0.03) + 'px system-ui,-apple-system,sans-serif';
+    ctx.fillText('Impor video wallpaper', FW / 2, FH / 2 - FH * 0.02);
+    ctx.font = Math.round(FH * 0.02) + 'px system-ui,-apple-system,sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillText('MP4 / WebM, drag & drop didukung', FW / 2, FH / 2 + FH * 0.03);
+    ctx.restore();
+  }
+
+  /* ---------- render ---------- */
+  function render() {
+    var ctx = els.preview.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, FW, FH);
+
+    if (!state.video.loaded || !drawFrame()) {
+      drawPlaceholder(ctx);
+      return;
+    }
+
+    ctx.drawImage(frameCanvas, 0, 0);
+    if (state.tempRaw) return;
+
+    if (!state.exporting && state.compare.mode === 'guide') drawGuide(ctx);
+    drawDock(ctx);
+    if (!state.exporting && state.compare.mode === 'split') drawSplit(ctx);
+  }
+
+  function tick() {
+    if (state.video.loaded && (state.playing || needsRender)) {
+      needsRender = false;
+      render();
+    }
+    if (exportState) updateExportProgress();
+    requestAnimationFrame(tick);
+  }
+
+  /* ---------- binding kontrol ---------- */
+  function formatValue(val, fmt) {
+    if (fmt === 'pct') return (val * 100).toFixed(1) + '%';
+    if (fmt === 'px') return Math.round(val * FH) + ' px';
+    if (fmt === 'int') return String(Math.round(val));
+    if (fmt === 'raw') return String(val);
+    if (fmt === 'num') return Number(val).toFixed(2);
+    return String(val);
+  }
+
+  function applySideEffects(path) {
+    if (path === 'exp.resolution') applyResolution();
+    if (path.indexOf('guide.') === 0) { /* tidak ada efek samping khusus */ }
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-bind]'), function (inp) {
+    var path = inp.dataset.bind;
+    var fmt = inp.dataset.fmt || 'none';
+    var out = document.querySelector('[data-out="' + path + '"]');
+    var initial = getDeep(path);
+
+    var numeric = typeof initial === 'number';
+
+    if (inp.type === 'checkbox') inp.checked = !!initial;
+    else inp.value = initial;
+
+    function syncOut() {
+      if (!out) return;
+      var v = getDeep(path);
+      out.textContent = formatValue(v, fmt);
+    }
+
+    inp.addEventListener(isSelect(inp) ? 'change' : 'input', function () {
+      var v;
+      if (inp.type === 'checkbox') v = inp.checked;
+      else if (inp.type === 'range' || inp.type === 'number' || numeric) {
+        v = parseFloat(inp.value);
+        if (!isNum(v)) return;
+      } else v = inp.value;
+      setDeep(path, v);
+      syncOut();
+      applySideEffects(path);
+      needsRender = true;
+    });
+
+    syncOut();
+  });
+
+  function isSelect(el) { return el.tagName === 'SELECT'; }
+
+  /* preset gaya */
+  var PRESETS = {
+    clear: { blur: 0.017, tint: 0.09, border: 0.45, shadow: 0.42, refract: 0.8, opacity: 1, tintColor: '#ffffff' },
+    frost: { blur: 0.04, tint: 0.34, border: 0.3, shadow: 0.5, refract: 0.35, opacity: 1, tintColor: '#ffffff' },
+    dark: { blur: 0.026, tint: 0.5, border: 0.25, shadow: 0.65, refract: 0.5, opacity: 1, tintColor: '#0a0d12' }
+  };
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-preset]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var p = PRESETS[btn.dataset.preset];
+      if (!p) return;
+      Object.keys(p).forEach(function (k) { state.dock[k] = p[k]; });
+      /* sinkronkan kontrol ke state */
+      Array.prototype.forEach.call(document.querySelectorAll('[data-bind]'), function (inp) {
+        var path = inp.dataset.bind;
+        if (path.indexOf('dock.') !== 0) return;
+        var v = getDeep(path);
+        if (inp.type === 'checkbox') inp.checked = !!v;
+        else inp.value = v;
+        var out = document.querySelector('[data-out="' + path + '"]');
+        if (out) out.textContent = formatValue(v, inp.dataset.fmt || 'none');
+      });
+      needsRender = true;
+      toast('Preset diterapkan: ' + btn.textContent);
+    });
+  });
+
+  /* ---------- ekspor ---------- */
+  var exportState = null;
+
+  function pickMime() {
+    if (typeof window.MediaRecorder === 'undefined') return '';
+    var cands = [
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4;codecs=avc1.4d0028,mp4a.40.2',
+      'video/mp4',
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=vp9',
+      'video/webm'
+    ];
+    for (var i = 0; i < cands.length; i++) {
+      if (MediaRecorder.isTypeSupported(cands[i])) return cands[i];
+    }
+    return '';
+  }
+
+  function seekTo(t) {
+    return new Promise(function (resolve) {
+      if (Math.abs(els.video.currentTime - t) < 0.02) { resolve(); return; }
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        els.video.removeEventListener('seeked', finish);
+        resolve();
+      }
+      els.video.addEventListener('seeked', finish);
+      els.video.currentTime = t;
+      setTimeout(finish, 700);
+    });
+  }
+
+  function safeName(name) {
+    var base = String(name || 'video').replace(/\.[^.]+$/, '');
+    base = base.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+    return base || 'video';
+  }
+
+  function setExportUI(busy) {
+    els.btnExport.disabled = busy;
+    els.btnCancel.hidden = !busy;
+    els.progWrap.hidden = !busy;
+    els.btnPlay.disabled = busy || !state.video.loaded;
+    els.btnRaw.disabled = busy || !state.video.loaded;
+    els.seek.disabled = busy || !state.video.loaded;
+    if (!busy) els.progBar.style.width = '0%';
+  }
+
+  function updateExportProgress() {
+    var es = exportState;
+    if (!es) return;
+    var elapsed = performance.now() - es.startedAt;
+    var p = clamp(elapsed / es.totalMs, 0, 1);
+    els.progBar.style.width = (p * 100).toFixed(1) + '%';
+    els.exportInfo.textContent = 'Merekam ' + fmtTime(elapsed / 1000) + ' / ' + fmtTime(es.totalMs / 1000) +
+      ' - biarkan tab ini tetap terlihat.';
+  }
+
+  function startExport() {
+    if (!state.video.loaded) { toast('Impor video terlebih dahulu.'); return; }
+    if (exportState) return;
+    var mime = pickMime();
+    if (!mime) { toast('Browser ini tidak mendukung perekaman video. Gunakan Chrome/Edge/Firefox terbaru.'); return; }
+    if (typeof els.preview.captureStream !== 'function') { toast('canvas.captureStream tidak tersedia di browser ini.'); return; }
+
+    state.exporting = true;
+    needsRender = true;
+    els.video.pause();
+    setExportUI(true);
+    els.result.hidden = true;
+
+    var stream = els.preview.captureStream(state.exp.fps);
+    var audioTracks = [];
+    if (state.exp.audio) {
+      try {
+        var cap = els.video.captureStream ? els.video.captureStream.bind(els.video)
+                : (els.video.mozCaptureStream ? els.video.mozCaptureStream.bind(els.video) : null);
+        if (cap) {
+          var vs = cap();
+          audioTracks = vs.getAudioTracks();
+          audioTracks.forEach(function (t) { stream.addTrack(t); });
+        }
+      } catch (err) { audioTracks = []; }
+    }
+
+    var opts = { mimeType: mime, videoBitsPerSecond: Math.round(state.exp.bitrate * 1000000) };
+    if (audioTracks.length) opts.audioBitsPerSecond = 128000;
+
+    var rec;
+    try { rec = new MediaRecorder(stream, opts); }
+    catch (e1) {
+      try { rec = new MediaRecorder(stream, { mimeType: mime }); }
+      catch (e2) { failExport('MediaRecorder gagal dibuat: ' + (e2 && e2.message ? e2.message : 'error')); return; }
+    }
+
+    exportState = {
+      rec: rec,
+      chunks: [],
+      loops: 0,
+      startedAt: performance.now(),
+      totalMs: Math.max(500, state.video.duration * 1000 * state.exp.loops),
+      mime: mime,
+      ext: mime.indexOf('mp4') !== -1 ? 'mp4' : 'webm',
+      stream: stream,
+      audioTracks: audioTracks,
+      cancelled: false
+    };
+
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) exportState && exportState.chunks.push(e.data); };
+    rec.onerror = function (e) {
+      failExport('Perekaman gagal: ' + (e && e.error ? e.error.name : 'tidak diketahui'));
+    };
+    rec.onstop = function () {
+      if (!exportState) return;
+      if (exportState.cancelled) cleanupExport();
+      else finishExport();
+    };
+
+    seekTo(0).then(function () {
+      if (!exportState) return;
+      try { rec.start(1000); } catch (e) { failExport('Tidak bisa memulai perekaman.'); return; }
+      exportState.startedAt = performance.now();
+      var p = els.video.play();
+      if (p && p.catch) {
+        p.catch(function () {
+          failExport('Playback ditolak browser. Klik tombol Ekspor sekali lagi untuk memberi izin.');
+        });
+      }
+    });
+  }
+
+  function stopTracks(es) {
+    try { es.audioTracks.forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
+    try {
+      es.stream.getVideoTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+    } catch (e) {}
+  }
+
+  function cleanupExport() {
+    if (!exportState) return;
+    stopTracks(exportState);
+    exportState = null;
+    state.exporting = false;
+    state.playing = false;
+    updatePlayBtn();
+    setExportUI(false);
+    els.exportInfo.textContent = 'Ekspor dibatalkan.';
+    needsRender = true;
+  }
+
+  function failExport(msg) {
+    if (exportState) {
+      exportState.cancelled = true;
+      try { exportState.rec.stop(); } catch (e) {}
+    }
+    cleanupExport();
+    toast(msg);
+  }
+
+  function finishExport() {
+    var es = exportState;
+    if (!es) return;
+    var blob = new Blob(es.chunks, { type: es.mime });
+    stopTracks(es);
+
+    if (currentResultUrl) URL.revokeObjectURL(currentResultUrl);
+    currentResultUrl = URL.createObjectURL(blob);
+
+    var stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    var fname = 'dock-' + safeName(state.video.name) + '-' + stamp + '.' + es.ext;
+    els.dlLink.href = currentResultUrl;
+    els.dlLink.download = fname;
+    els.dlInfo.textContent = fname + ' | ' + (blob.size / 1048576).toFixed(2) + ' MB | ' + es.mime;
+    els.result.hidden = false;
+    els.exportInfo.textContent = 'Selesai. Unduh hasilnya, lalu pasang sebagai video Wallpaper Engine di Android.';
+
+    exportState = null;
+    state.exporting = false;
+    state.playing = false;
+    updatePlayBtn();
+    setExportUI(false);
+    needsRender = true;
+    toast('Ekspor selesai: ' + fname);
+  }
+
+  var currentResultUrl = null;
+
+  els.btnExport.addEventListener('click', startExport);
+  els.btnCancel.addEventListener('click', function () {
+    if (!exportState) return;
+    exportState.cancelled = true;
+    try { exportState.rec.stop(); } catch (e) { cleanupExport(); }
+  });
+
+  /* ---------- init ---------- */
+  renderIconList();
+  setCompareMode('off');
+  setExportUI(false);
+  els.video.volume = 1;
+  if (els.video) els.video.currentTime = 0;
+  requestAnimationFrame(tick);
+
+  /* render awal placeholder */
+  setCanvasSize(1080, 1920);
+  needsRender = true;
+})();
+</script>
+</body>
+</html>
