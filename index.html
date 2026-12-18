@@ -12,6 +12,7 @@
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
+      --danger: #f87171;
     }
 
     * {
@@ -73,7 +74,7 @@
       align-items: center;
       justify-content: center;
       padding: 16px;
-      min-height: 420px;
+      min-height: 360px;
       position: relative;
       overflow: hidden;
     }
@@ -117,11 +118,28 @@
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 18px;
+      padding: 16px;
       display: flex;
       flex-direction: column;
-      gap: 13px;
+      gap: 12px;
       height: fit-content;
+    }
+
+    .status {
+      font-size: 12px;
+      color: #e2e8f0;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 10px;
+      padding: 9px 11px;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+
+    .status.error {
+      color: #fecaca;
+      background: rgba(248, 113, 113, 0.12);
+      border-color: rgba(248, 113, 113, 0.35);
     }
 
     .file-direct {
@@ -146,13 +164,18 @@
       cursor: pointer;
     }
 
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 10px 12px;
+      padding: 12px;
       border-radius: 10px;
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 600;
       cursor: pointer;
       border: none;
@@ -162,13 +185,19 @@
     .btn-primary {
       background: var(--accent);
       color: #06131f;
-      width: 100%;
-      padding: 12px;
-      font-size: 14px;
+      flex: 1;
     }
 
     .btn-primary:hover { filter: brightness(1.08); }
     .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-cancel {
+      background: rgba(248, 113, 113, 0.18);
+      color: var(--danger);
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      padding: 12px 14px;
+      display: none;
+    }
 
     .group { display: flex; flex-direction: column; gap: 5px; }
     .group label {
@@ -197,15 +226,6 @@
 
     .divider { height: 1px; background: var(--border); margin: 2px 0; }
 
-    .status {
-      font-size: 12px;
-      color: var(--muted);
-      text-align: center;
-      min-height: 16px;
-      line-height: 1.4;
-      word-break: break-word;
-    }
-
     .progress-wrap {
       width: 100%;
       height: 6px;
@@ -230,12 +250,24 @@
       color: var(--muted);
       gap: 8px;
     }
+
+    /* Jangan pakai display:none agar Chrome Android tetap decode video */
+    #video {
+      position: fixed;
+      right: 0;
+      bottom: 0;
+      width: 2px;
+      height: 2px;
+      opacity: 0.001;
+      pointer-events: none;
+      z-index: -1;
+    }
   </style>
 </head>
 <body>
   <header>
     <h1>Liquid Glass Dock Studio</h1>
-    <span>Frame-by-Frame Zero-Lag Export</span>
+    <span>60 FPS Zero-Lag Export</span>
   </header>
 
   <main class="layout">
@@ -248,6 +280,8 @@
     </section>
 
     <aside class="controls">
+      <div class="status" id="status">Siap. Pilih file video atau guide screenshot.</div>
+
       <div class="group">
         <label>Pilih Video Wallpaper</label>
         <input class="file-direct" type="file" id="videoInput" accept="video/*" />
@@ -271,12 +305,10 @@
       <div class="toggle-row">
         <span>FPS Export</span>
         <select id="fpsSelect">
-          <option value="auto">Auto (Deteksi Video)</option>
           <option value="24">24 FPS</option>
-          <option value="25">25 FPS</option>
           <option value="30">30 FPS</option>
           <option value="50">50 FPS</option>
-          <option value="60">60 FPS</option>
+          <option value="60" selected>60 FPS (Default)</option>
           <option value="90">90 FPS</option>
           <option value="120">120 FPS</option>
         </select>
@@ -333,55 +365,66 @@
 
       <div class="divider"></div>
 
-      <button type="button" class="btn btn-primary" id="exportBtn" disabled>Export MP4 (Zero-Lag)</button>
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" id="exportBtn" disabled>Export MP4 (60 FPS)</button>
+        <button type="button" class="btn btn-cancel" id="cancelBtn">Batal</button>
+      </div>
       <div class="progress-wrap" id="progressWrap">
         <div class="progress-bar" id="progressBar"></div>
       </div>
-      <div class="status" id="status">Siap. Pilih file video atau guide screenshot.</div>
     </aside>
   </main>
 
-  <video id="video" playsinline muted preload="auto" style="display:none;"></video>
+  <video id="video" playsinline webkit-playsinline muted loop preload="auto"></video>
 
   <script>
-    const statusEl = document.getElementById('status');
+    var statusEl = document.getElementById('status');
 
-    window.addEventListener('error', (e) => {
-      statusEl.textContent = 'JS Error: ' + (e.message || 'Unknown error');
+    function setStatus(msg, isError) {
+      statusEl.textContent = msg;
+      if (isError) statusEl.classList.add('error');
+      else statusEl.classList.remove('error');
+    }
+
+    window.addEventListener('error', function (e) {
+      setStatus('JS Error: ' + (e.message || 'Unknown error'), true);
     });
-    window.addEventListener('unhandledrejection', (e) => {
-      const msg = e.reason && (e.reason.message || String(e.reason));
-      statusEl.textContent = 'Error: ' + (msg || 'Unknown error');
+
+    window.addEventListener('unhandledrejection', function (e) {
+      var reason = e.reason;
+      var msg = reason && (reason.message || String(reason));
+      setStatus('Error: ' + (msg || 'Unknown error'), true);
     });
 
-    const previewArea = document.getElementById('previewArea');
-    const stage = document.getElementById('stage');
-    const canvas = document.getElementById('canvas');
-    const ctx = canvas.getContext('2d', { alpha: false });
-    const guideOverlay = document.getElementById('guideOverlay');
-    const video = document.getElementById('video');
-    const placeholder = document.getElementById('placeholder');
-    const exportBtn = document.getElementById('exportBtn');
-    const progressWrap = document.getElementById('progressWrap');
-    const progressBar = document.getElementById('progressBar');
-    const fpsSelect = document.getElementById('fpsSelect');
-    const videoInput = document.getElementById('videoInput');
-    const guideInput = document.getElementById('guideInput');
+    var previewArea = document.getElementById('previewArea');
+    var stage = document.getElementById('stage');
+    var canvas = document.getElementById('canvas');
+    var ctx = canvas.getContext('2d', { alpha: false });
+    var guideOverlay = document.getElementById('guideOverlay');
+    var video = document.getElementById('video');
+    var placeholder = document.getElementById('placeholder');
+    var exportBtn = document.getElementById('exportBtn');
+    var cancelBtn = document.getElementById('cancelBtn');
+    var progressWrap = document.getElementById('progressWrap');
+    var progressBar = document.getElementById('progressBar');
+    var fpsSelect = document.getElementById('fpsSelect');
+    var videoInput = document.getElementById('videoInput');
+    var guideInput = document.getElementById('guideInput');
 
-    const blurCanvas = document.createElement('canvas');
-    const blurCtx = blurCanvas.getContext('2d', { alpha: false });
+    var blurCanvas = document.createElement('canvas');
+    var blurCtx = blurCanvas.getContext('2d', { alpha: false });
 
-    let guideLoaded = false;
-    let guideW = 0;
-    let guideH = 0;
-    let isExporting = false;
-    let hasVideo = false;
-    let detectedFps = 30;
-    let videoObjectUrl = null;
-    let guideObjectUrl = null;
-    let videoLoadToken = 0;
+    var guideLoaded = false;
+    var guideW = 0;
+    var guideH = 0;
+    var isExporting = false;
+    var cancelRequested = false;
+    var hasVideo = false;
+    var videoObjectUrl = null;
+    var guideObjectUrl = null;
+    var videoLoadToken = 0;
 
-    const inputs = {
+    var inputs = {
       dockWidth: document.getElementById('dockWidth'),
       dockHeight: document.getElementById('dockHeight'),
       dockBottom: document.getElementById('dockBottom'),
@@ -395,21 +438,22 @@
       matchGuideRatio: document.getElementById('matchGuideRatio')
     };
 
-    const labels = {
-      valWidth: () => `${inputs.dockWidth.value}%`,
-      valHeight: () => `${inputs.dockHeight.value}%`,
-      valBottom: () => `${inputs.dockBottom.value}%`,
-      valRadius: () => `${inputs.dockRadius.value}px`,
-      valBlur: () => `${inputs.glassBlur.value}px`,
-      valOpacity: () => `${inputs.glassOpacity.value}%`,
-      valBorder: () => `${inputs.glassBorder.value}%`,
-      valBright: () => `${inputs.glassBright.value}%`,
-      valSat: () => `${inputs.glassSat.value}%`
+    var labels = {
+      valWidth: function () { return inputs.dockWidth.value + '%'; },
+      valHeight: function () { return inputs.dockHeight.value + '%'; },
+      valBottom: function () { return inputs.dockBottom.value + '%'; },
+      valRadius: function () { return inputs.dockRadius.value + 'px'; },
+      valBlur: function () { return inputs.glassBlur.value + 'px'; },
+      valOpacity: function () { return inputs.glassOpacity.value + '%'; },
+      valBorder: function () { return inputs.glassBorder.value + '%'; },
+      valBright: function () { return inputs.glassBright.value + '%'; },
+      valSat: function () { return inputs.glassSat.value + '%'; }
     };
 
     function updateLabels() {
-      Object.entries(labels).forEach(([id, fn]) => {
-        document.getElementById(id).textContent = fn();
+      Object.keys(labels).forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = labels[id]();
       });
     }
 
@@ -418,21 +462,35 @@
     }
 
     function getTargetFps() {
-      return fpsSelect.value === 'auto' ? detectedFps : Number(fpsSelect.value);
+      return Number(fpsSelect.value) || 60;
     }
 
-    // Hitung ukuran pixel stage secara matematis agar canvas & guide anti-ketarik di semua browser HP
+    function updateExportLabel() {
+      exportBtn.textContent = 'Export MP4 (' + getTargetFps() + ' FPS)';
+    }
+
+    function updateStatusText() {
+      if (isExporting) return;
+      if (hasVideo) {
+        var durText = Number.isFinite(video.duration) ? video.duration.toFixed(1) + 's' : '?';
+        setStatus('Siap • ' + canvas.width + '×' + canvas.height + ' • ' + durText + ' • ' + getTargetFps() + ' FPS', false);
+      } else if (guideLoaded) {
+        setStatus('Guide siap (' + guideW + '×' + guideH + '). Silakan pilih file video.', false);
+      }
+    }
+
     function fitStage() {
-      const W = canvas.width;
-      const H = canvas.height;
+      var W = canvas.width;
+      var H = canvas.height;
       if (W <= 0 || H <= 0) return;
 
-      const availW = Math.max(120, previewArea.clientWidth - 32);
-      const availH = Math.max(240, Math.min(window.innerHeight * 0.72, 680));
-      const aspect = W / H;
+      var areaW = previewArea.clientWidth || window.innerWidth - 32;
+      var availW = Math.max(120, areaW - 32);
+      var availH = Math.max(240, Math.min(window.innerHeight * 0.65, 640));
+      var aspect = W / H;
 
-      let dispW = availW;
-      let dispH = dispW / aspect;
+      var dispW = availW;
+      var dispH = dispW / aspect;
       if (dispH > availH) {
         dispH = availH;
         dispW = dispH * aspect;
@@ -441,37 +499,16 @@
       stage.style.display = 'block';
       stage.style.width = Math.round(dispW) + 'px';
       stage.style.height = Math.round(dispH) + 'px';
-    }
-
-    window.addEventListener('resize', fitStage);
-
-    Object.values(inputs).forEach((el) => {
-      el.addEventListener('input', () => {
-        updateLabels();
-        syncCanvasSize();
-        updateGuideVisibility();
-      });
-    });
-    fpsSelect.addEventListener('change', updateStatusText);
-    updateLabels();
-
-    function updateStatusText() {
-      if (isExporting) return;
-      if (hasVideo) {
-        const durText = Number.isFinite(video.duration) ? video.duration.toFixed(1) + 's' : '?';
-        statusEl.textContent = `Canvas ${canvas.width}×${canvas.height} • ${durText} • ${getTargetFps()} FPS (Asli: ${detectedFps} FPS)`;
-      } else if (guideLoaded) {
-        statusEl.textContent = `Guide dimuat (${guideW}×${guideH}). Pilih file video.`;
-      }
+      placeholder.style.display = 'none';
     }
 
     function syncCanvasSize() {
       if (!hasVideo && !guideLoaded) return;
 
-      let w = 0;
-      let h = 0;
+      var w = 0;
+      var h = 0;
       if (guideLoaded && inputs.matchGuideRatio.checked) {
-        const ratio = guideH / guideW;
+        var ratio = guideH / guideW;
         w = 1080;
         h = Math.round(1080 * ratio);
       } else if (hasVideo) {
@@ -481,9 +518,8 @@
 
       if (w <= 0 || h <= 0) return;
 
-      // Wajib genap untuk H.264 encoder
-      const evenW = Math.max(2, w - (w % 2));
-      const evenH = Math.max(2, h - (h % 2));
+      var evenW = Math.max(2, w - (w % 2));
+      var evenH = Math.max(2, h - (h % 2));
       if (canvas.width !== evenW || canvas.height !== evenH) {
         canvas.width = evenW;
         canvas.height = evenH;
@@ -493,10 +529,29 @@
       updateStatusText();
     }
 
+    window.addEventListener('resize', fitStage);
+
+    Object.keys(inputs).forEach(function (key) {
+      inputs[key].addEventListener('input', function () {
+        updateLabels();
+        syncCanvasSize();
+        updateGuideVisibility();
+        renderOnce();
+      });
+    });
+
+    fpsSelect.addEventListener('change', function () {
+      updateExportLabel();
+      updateStatusText();
+    });
+
+    updateLabels();
+    updateExportLabel();
+
     function getCoverRect(srcW, srcH, dstW, dstH) {
-      const srcRatio = srcW / srcH;
-      const dstRatio = dstW / dstH;
-      let drawW, drawH, offsetX, offsetY;
+      var srcRatio = srcW / srcH;
+      var dstRatio = dstW / dstH;
+      var drawW, drawH, offsetX, offsetY;
       if (srcRatio > dstRatio) {
         drawH = dstH;
         drawW = srcW * (dstH / srcH);
@@ -508,147 +563,115 @@
         offsetX = 0;
         offsetY = (dstH - drawH) / 2;
       }
-      return { offsetX, offsetY, drawW, drawH };
+      return { offsetX: offsetX, offsetY: offsetY, drawW: drawW, drawH: drawH };
     }
 
-    function snapStandardFps(fps) {
-      const standards = [24, 25, 30, 50, 60, 90, 120];
-      let best = standards[0];
-      let minDiff = Math.abs(fps - best);
-      for (const s of standards) {
-        const d = Math.abs(fps - s);
-        if (d < minDiff) {
-          minDiff = d;
-          best = s;
-        }
-      }
-      return minDiff <= 4 ? best : Math.max(15, Math.min(120, Math.round(fps)));
-    }
-
-    function detectVideoFps(vid, token) {
-      return new Promise((resolve) => {
-        if (!('requestVideoFrameCallback' in vid)) {
-          resolve(30);
-          return;
-        }
-
-        const deltas = [];
-        let lastMediaTime = null;
-        let done = false;
-
-        const finish = (fps) => {
-          if (done) return;
-          done = true;
-          clearTimeout(timeout);
-          resolve(snapStandardFps(fps));
-        };
-
-        const computeMedianFps = () => {
-          if (deltas.length < 3) return 30;
-          deltas.sort((a, b) => a - b);
-          const mid = Math.floor(deltas.length / 2);
-          const medianDelta = deltas.length % 2 === 0
-            ? (deltas[mid - 1] + deltas[mid]) / 2
-            : deltas[mid];
-          return medianDelta > 0 ? 1 / medianDelta : 30;
-        };
-
-        const timeout = setTimeout(() => finish(computeMedianFps()), 1800);
-
-        const onFrame = (now, metadata) => {
-          if (done || token !== videoLoadToken) {
-            finish(30);
-            return;
-          }
-          if (lastMediaTime !== null) {
-            const dt = metadata.mediaTime - lastMediaTime;
-            if (dt > 0.005 && dt < 0.25) deltas.push(dt);
-          }
-          lastMediaTime = metadata.mediaTime;
-
-          if (deltas.length >= 12) {
-            finish(computeMedianFps());
-            return;
-          }
-          vid.requestVideoFrameCallback(onFrame);
-        };
-
-        vid.requestVideoFrameCallback(onFrame);
-      });
-    }
-
-    videoInput.addEventListener('change', (e) => {
-      const file = e.target.files && e.target.files[0];
+    function handleVideoFile(file) {
       if (!file) return;
-
-      const token = ++videoLoadToken;
+      var token = ++videoLoadToken;
       if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
       videoObjectUrl = URL.createObjectURL(file);
 
+      hasVideo = false;
+      exportBtn.disabled = true;
+      setStatus('Memuat video: ' + file.name + '...', false);
+
+      video.pause();
       video.src = videoObjectUrl;
       video.loop = true;
       video.muted = true;
       video.playsInline = true;
-      statusEl.textContent = 'Memuat video...';
 
-      video.onloadedmetadata = async () => {
+      video.onloadedmetadata = function () {
         if (token !== videoLoadToken) return;
         hasVideo = true;
-        placeholder.style.display = 'none';
         exportBtn.disabled = false;
         syncCanvasSize();
-        updateStatusText();
-
-        try {
-          await video.play();
-          const fps = await detectVideoFps(video, token);
-          if (token !== videoLoadToken) return;
-          detectedFps = fps;
-          fpsSelect.options[0].textContent = `Auto (${detectedFps} FPS terdeteksi)`;
-          updateStatusText();
-        } catch (err) {
-          fpsSelect.options[0].textContent = 'Auto (30 FPS default)';
-          updateStatusText();
+        renderOnce();
+        var playPromise = video.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(function () {});
         }
       };
 
-      video.onerror = () => {
+      video.onloadeddata = function () {
         if (token !== videoLoadToken) return;
-        statusEl.textContent = 'Gagal membaca format video ini.';
+        hasVideo = true;
+        syncCanvasSize();
+        renderOnce();
+      };
+
+      video.oncanplay = function () {
+        if (token !== videoLoadToken) return;
+        renderOnce();
+      };
+
+      video.onerror = function () {
+        if (token !== videoLoadToken) return;
+        var errCode = video.error ? video.error.code : '?';
+        setStatus('Gagal membaca video (kode error: ' + errCode + '). Pastikan file MP4/WebM valid.', true);
       };
 
       video.load();
-    });
+    }
 
-    guideInput.addEventListener('change', (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-
-      if (guideObjectUrl) URL.revokeObjectURL(guideObjectUrl);
-      guideObjectUrl = URL.createObjectURL(file);
-
-      guideOverlay.onload = () => {
+    function applyGuideSrc(src, fileName) {
+      guideOverlay.onload = function () {
+        if (!guideOverlay.naturalWidth || !guideOverlay.naturalHeight) {
+          setStatus('Gambar guide tidak valid.', true);
+          return;
+        }
         guideLoaded = true;
         guideW = guideOverlay.naturalWidth;
         guideH = guideOverlay.naturalHeight;
-        placeholder.style.display = 'none';
         document.getElementById('guideToggleRow').style.display = 'flex';
         document.getElementById('matchRatioRow').style.display = 'flex';
         inputs.showGuide.checked = true;
         inputs.matchGuideRatio.checked = true;
         syncCanvasSize();
         updateGuideVisibility();
+        renderOnce();
       };
 
-      guideOverlay.onerror = () => {
-        statusEl.textContent = 'Gagal memuat gambar guide.';
+      guideOverlay.onerror = function () {
+        setStatus('Gagal menampilkan gambar guide: ' + fileName, true);
       };
 
-      guideOverlay.src = guideObjectUrl;
+      guideOverlay.src = src;
+    }
+
+    function handleGuideFile(file) {
+      if (!file) return;
+      setStatus('Memuat guide: ' + file.name + '...', false);
+      if (guideObjectUrl) URL.revokeObjectURL(guideObjectUrl);
+
+      try {
+        guideObjectUrl = URL.createObjectURL(file);
+        applyGuideSrc(guideObjectUrl, file.name);
+      } catch (err) {
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          applyGuideSrc(ev.target.result, file.name);
+        };
+        reader.onerror = function () {
+          setStatus('Gagal membaca file guide: ' + file.name, true);
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+
+    videoInput.addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      handleVideoFile(file);
+    });
+
+    guideInput.addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      handleGuideFile(file);
     });
 
     function drawRoundedRect(context, x, y, w, h, r) {
-      const radius = Math.min(r, w / 2, h / 2);
+      var radius = Math.min(r, w / 2, h / 2);
       context.beginPath();
       context.moveTo(x + radius, y);
       context.arcTo(x + w, y, x + w, y + h, radius);
@@ -659,20 +682,9 @@
     }
 
     function renderOnce() {
-      const W = canvas.width;
-      const H = canvas.height;
+      var W = canvas.width;
+      var H = canvas.height;
       if (W <= 0 || H <= 0) return;
 
-      // 1. Background video (mode cover)
       if (hasVideo && video.readyState >= 2) {
-        const r = getCoverRect(video.videoWidth, video.videoHeight, W, H);
-        ctx.drawImage(video, r.offsetX, r.offsetY, r.drawW, r.drawH);
-      } else {
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(0, 0, W, H);
-      }
-
-      // 2. Dimensi dock
-      const dW = (Number(inputs.dockWidth.value) / 100) * W;
-      const dH = (Number(inputs.dockHeight.value) / 100) * H;
-      const dX = (W - dW)
+        var r = getCoverRect(video.videoWidth, video.videoHeight,
