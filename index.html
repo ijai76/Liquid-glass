@@ -34,7 +34,7 @@
       backdrop-filter: blur(12px);
     }
 
-    header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.2px; }
+    header h1 { font-size: 16px; font-weight: 600; }
     header span { font-size: 12px; color: var(--muted); }
 
     .layout {
@@ -68,6 +68,8 @@
     canvas {
       max-width: 100%;
       max-height: 75vh;
+      width: auto;
+      height: auto;
       border-radius: 12px;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
       background: #000;
@@ -88,7 +90,7 @@
       padding: 18px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 13px;
       height: fit-content;
     }
 
@@ -126,7 +128,7 @@
 
     input[type="file"] { display: none; }
 
-    .group { display: flex; flex-direction: column; gap: 6px; }
+    .group { display: flex; flex-direction: column; gap: 5px; }
     .group label {
       display: flex;
       justify-content: space-between;
@@ -172,18 +174,19 @@
       justify-content: space-between;
       font-size: 12px;
       color: var(--muted);
+      gap: 8px;
     }
   </style>
 </head>
 <body>
   <header>
     <h1>Liquid Glass Dock Studio</h1>
-    <span>100% Client-Side • GitHub Pages Ready</span>
+    <span>Fixed Aspect Ratio • GitHub Pages Ready</span>
   </header>
 
   <main class="layout">
     <section class="preview-area">
-      <div class="placeholder" id="placeholder">Import video wallpaper kamu untuk mulai preview</div>
+      <div class="placeholder" id="placeholder">Import video wallpaper & guide screenshot</div>
       <canvas id="canvas"></canvas>
     </section>
 
@@ -200,30 +203,35 @@
       </div>
 
       <div class="toggle-row" id="guideToggleRow" style="display:none;">
-        <span>Tampilkan Guide (Otomatis hilang saat export)</span>
+        <span>Tampilkan Guide (hilang saat export)</span>
         <input type="checkbox" id="showGuide" checked />
+      </div>
+
+      <div class="toggle-row" id="matchRatioRow" style="display:none;">
+        <span>Ikuti rasio layar Guide</span>
+        <input type="checkbox" id="matchGuideRatio" checked />
       </div>
 
       <div class="divider"></div>
 
       <div class="group">
-        <label>Lebar Dock <b id="valWidth">90%</b></label>
-        <input type="range" id="dockWidth" min="40" max="98" value="90" />
+        <label>Lebar Dock <b id="valWidth">88%</b></label>
+        <input type="range" id="dockWidth" min="40" max="98" value="88" />
       </div>
 
       <div class="group">
-        <label>Tinggi Dock <b id="valHeight">9.5%</b></label>
-        <input type="range" id="dockHeight" min="4" max="20" step="0.5" value="9.5" />
+        <label>Tinggi Dock <b id="valHeight">8.5%</b></label>
+        <input type="range" id="dockHeight" min="4" max="18" step="0.2" value="8.5" />
       </div>
 
       <div class="group">
-        <label>Jarak dari Bawah <b id="valBottom">3.2%</b></label>
-        <input type="range" id="dockBottom" min="0" max="20" step="0.2" value="3.2" />
+        <label>Jarak dari Bawah <b id="valBottom">5.8%</b></label>
+        <input type="range" id="dockBottom" min="0" max="20" step="0.2" value="5.8" />
       </div>
 
       <div class="group">
-        <label>Corner Radius <b id="valRadius">34px</b></label>
-        <input type="range" id="dockRadius" min="0" max="80" value="34" />
+        <label>Corner Radius <b id="valRadius">36px</b></label>
+        <input type="range" id="dockRadius" min="0" max="80" value="36" />
       </div>
 
       <div class="divider"></div>
@@ -289,7 +297,8 @@
       glassBorder: document.getElementById('glassBorder'),
       glassBright: document.getElementById('glassBright'),
       glassSat: document.getElementById('glassSat'),
-      showGuide: document.getElementById('showGuide')
+      showGuide: document.getElementById('showGuide'),
+      matchGuideRatio: document.getElementById('matchGuideRatio')
     };
 
     const labels = {
@@ -310,25 +319,64 @@
       });
     }
 
-    Object.values(inputs).forEach(el => el.addEventListener('input', updateLabels));
+    Object.values(inputs).forEach(el => {
+      el.addEventListener('input', () => {
+        updateLabels();
+        syncCanvasSize();
+      });
+    });
     updateLabels();
+
+    function syncCanvasSize() {
+      if (!hasVideo && !guideImg) return;
+
+      if (guideImg && inputs.matchGuideRatio.checked) {
+        // Kunci lebar export max 1080px dengan rasio asli screenshot HP
+        const ratio = guideImg.naturalHeight / guideImg.naturalWidth;
+        canvas.width = 1080;
+        canvas.height = Math.round(1080 * ratio);
+      } else if (hasVideo) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+      }
+
+      if (hasVideo) {
+        statusEl.textContent = `Canvas ${canvas.width}×${canvas.height} • ${Math.round(video.duration)} detik`;
+      }
+    }
+
+    // Gambar media dengan mode "cover" agar tidak pernah gepeng/ketarik
+    function drawCover(context, source, srcW, srcH, dstW, dstH) {
+      const srcRatio = srcW / srcH;
+      const dstRatio = dstW / dstH;
+      let drawW, drawH, offsetX, offsetY;
+
+      if (srcRatio > dstRatio) {
+        drawH = dstH;
+        drawW = srcW * (dstH / srcH);
+        offsetX = (dstW - drawW) / 2;
+        offsetY = 0;
+      } else {
+        drawW = dstW;
+        drawH = srcH * (dstW / srcW);
+        offsetX = 0;
+        offsetY = (dstH - drawH) / 2;
+      }
+      context.drawImage(source, offsetX, offsetY, drawW, drawH);
+    }
 
     document.getElementById('videoInput').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
 
-      const url = URL.createObjectURL(file);
-      video.src = url;
+      video.src = URL.createObjectURL(file);
       video.loop = true;
       video.onloadedmetadata = () => {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
         hasVideo = true;
         placeholder.style.display = 'none';
         exportBtn.disabled = false;
+        syncCanvasSize();
         video.play();
-        const dur = Math.round(video.duration);
-        statusEl.textContent = `Siap • ${video.videoWidth}×${video.videoHeight} • ${dur} detik`;
       };
     });
 
@@ -338,8 +386,12 @@
       const img = new Image();
       img.onload = () => {
         guideImg = img;
+        placeholder.style.display = 'none';
         document.getElementById('guideToggleRow').style.display = 'flex';
+        document.getElementById('matchRatioRow').style.display = 'flex';
         inputs.showGuide.checked = true;
+        inputs.matchGuideRatio.checked = true;
+        syncCanvasSize();
       };
       img.src = URL.createObjectURL(file);
     });
@@ -356,44 +408,53 @@
     }
 
     function renderFrame() {
-      if (hasVideo && video.readyState >= 2) {
-        const W = canvas.width;
-        const H = canvas.height;
+      const W = canvas.width;
+      const H = canvas.height;
 
-        // 1. Background video penuh
-        ctx.drawImage(video, 0, 0, W, H);
+      if (W > 0 && H > 0) {
+        ctx.clearRect(0, 0, W, H);
 
-        // 2. Hitung dimensi dock
+        // 1. Video background (auto cover, anti-ketarik)
+        if (hasVideo && video.readyState >= 2) {
+          drawCover(ctx, video, video.videoWidth, video.videoHeight, W, H);
+        } else {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        // 2. Dimensi dock
         const dW = (Number(inputs.dockWidth.value) / 100) * W;
         const dH = (Number(inputs.dockHeight.value) / 100) * H;
         const dX = (W - dW) / 2;
         const dY = H - dH - (Number(inputs.dockBottom.value) / 100) * H;
-        const scale = Math.min(W, H) / 1080;
-        const dR = Number(inputs.dockRadius.value) * (scale || 1);
+        const scale = W / 1080;
+        const dR = Number(inputs.dockRadius.value) * scale;
 
-        // 3. Soft drop shadow di bawah dock
+        // 3. Soft shadow
         ctx.save();
         ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
-        ctx.shadowBlur = 24 * (scale || 1);
-        ctx.shadowOffsetY = 8 * (scale || 1);
+        ctx.shadowBlur = 24 * scale;
+        ctx.shadowOffsetY = 8 * scale;
         drawRoundedRect(ctx, dX, dY, dW, dH, dR);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.01)';
         ctx.fill();
         ctx.restore();
 
-        // 4. Real-time blur area dock dari video di belakangnya
+        // 4. Real-time blur area dock
         ctx.save();
         drawRoundedRect(ctx, dX, dY, dW, dH, dR);
         ctx.clip();
 
-        const blurPx = Number(inputs.glassBlur.value) * (scale || 1);
-        const bright = Number(inputs.glassBright.value);
-        const sat = Number(inputs.glassSat.value);
-        ctx.filter = `blur(${blurPx}px) brightness(${bright}%) saturate(${sat}%)`;
-        ctx.drawImage(video, 0, 0, W, H);
-        ctx.filter = 'none';
+        if (hasVideo && video.readyState >= 2) {
+          const blurPx = Number(inputs.glassBlur.value) * scale;
+          const bright = Number(inputs.glassBright.value);
+          const sat = Number(inputs.glassSat.value);
+          ctx.filter = `blur(${blurPx}px) brightness(${bright}%) saturate(${sat}%)`;
+          drawCover(ctx, video, video.videoWidth, video.videoHeight, W, H);
+          ctx.filter = 'none';
+        }
 
-        // 5. Glass tint gradasi (efek pantulan cahaya Liquid Glass)
+        // 5. Glass tint gradasi
         const op = Number(inputs.glassOpacity.value) / 100;
         const grad = ctx.createLinearGradient(dX, dY, dX, dY + dH);
         grad.addColorStop(0, `rgba(255, 255, 255, ${op * 1.45})`);
@@ -410,7 +471,7 @@
         ctx.fillRect(dX, dY, dW, dH * 0.22);
         ctx.restore();
 
-        // 6. Rim light / border kaca
+        // 6. Rim light / border
         const bAlpha = Number(inputs.glassBorder.value) / 100;
         if (bAlpha > 0) {
           ctx.save();
@@ -420,16 +481,16 @@
           strokeGrad.addColorStop(0.5, `rgba(255, 255, 255, ${bAlpha * 0.22})`);
           strokeGrad.addColorStop(1, `rgba(255, 255, 255, ${bAlpha * 0.7})`);
           ctx.strokeStyle = strokeGrad;
-          ctx.lineWidth = Math.max(1.2, 2.2 * (scale || 1));
+          ctx.lineWidth = Math.max(1.2, 2.2 * scale);
           ctx.stroke();
           ctx.restore();
         }
 
-        // 7. Guide screenshot (tidak ikut direkam saat export)
+        // 7. Guide screenshot (anti-ketarik, hilang saat export)
         if (!isExporting && guideImg && inputs.showGuide.checked) {
           ctx.save();
-          ctx.globalAlpha = 0.4;
-          ctx.drawImage(guideImg, 0, 0, W, H);
+          ctx.globalAlpha = 0.42;
+          drawCover(ctx, guideImg, guideImg.naturalWidth, guideImg.naturalHeight, W, H);
           ctx.restore();
         }
       }
@@ -485,7 +546,6 @@
         statusEl.textContent = `Selesai! File .${ext} terunduh.`;
       };
 
-      // Reset ke detik 0 tanpa loop untuk durasi penuh
       video.pause();
       video.loop = false;
       video.currentTime = 0;
