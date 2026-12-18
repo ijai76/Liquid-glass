@@ -83,7 +83,6 @@
       background: #000;
     }
 
-    /* Guide overlay pakai <img> asli agar 100% presisi & tidak pernah ketarik */
     #guideOverlay {
       position: absolute;
       inset: 0;
@@ -164,6 +163,16 @@
       cursor: pointer;
     }
 
+    select {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+      outline: none;
+    }
+
     .divider { height: 1px; background: var(--border); margin: 2px 0; }
 
     .status {
@@ -171,6 +180,7 @@
       color: var(--muted);
       text-align: center;
       min-height: 16px;
+      line-height: 1.4;
     }
 
     .progress-wrap {
@@ -186,7 +196,7 @@
       height: 100%;
       width: 0%;
       background: var(--accent);
-      transition: width 0.1s linear;
+      transition: width 0.08s linear;
     }
 
     .toggle-row {
@@ -202,7 +212,7 @@
 <body>
   <header>
     <h1>Liquid Glass Dock Studio</h1>
-    <span>Fast 30fps Blur • Fixed Aspect Ratio</span>
+    <span>Frame-by-Frame Zero-Lag Export</span>
   </header>
 
   <main class="layout">
@@ -234,6 +244,19 @@
       <div class="toggle-row" id="matchRatioRow" style="display:none;">
         <span>Ikuti rasio layar Guide</span>
         <input type="checkbox" id="matchGuideRatio" checked />
+      </div>
+
+      <div class="toggle-row">
+        <span>FPS Export</span>
+        <select id="fpsSelect">
+          <option value="auto">Auto (Deteksi Video)</option>
+          <option value="24">24 FPS</option>
+          <option value="30">30 FPS</option>
+          <option value="50">50 FPS</option>
+          <option value="60">60 FPS</option>
+          <option value="90">90 FPS</option>
+          <option value="120">120 FPS</option>
+        </select>
       </div>
 
       <div class="divider"></div>
@@ -287,7 +310,7 @@
 
       <div class="divider"></div>
 
-      <button class="btn btn-primary" id="exportBtn" disabled>Export Video (30fps Fast)</button>
+      <button class="btn btn-primary" id="exportBtn" disabled>Export MP4 (Zero-Lag Frame-by-Frame)</button>
       <div class="progress-wrap" id="progressWrap">
         <div class="progress-bar" id="progressBar"></div>
       </div>
@@ -297,7 +320,9 @@
 
   <video id="video" playsinline muted crossorigin="anonymous" style="display:none;"></video>
 
-  <script>
+  <script type="module">
+    import { Muxer, ArrayBufferTarget } from 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.mjs';
+
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d', { alpha: false });
     const guideOverlay = document.getElementById('guideOverlay');
@@ -307,8 +332,8 @@
     const statusEl = document.getElementById('status');
     const progressWrap = document.getElementById('progressWrap');
     const progressBar = document.getElementById('progressBar');
+    const fpsSelect = document.getElementById('fpsSelect');
 
-    // Offscreen canvas kecil khusus blur dock (jauh lebih ringan daripada blur layar penuh)
     const blurCanvas = document.createElement('canvas');
     const blurCtx = blurCanvas.getContext('2d', { alpha: false });
 
@@ -317,6 +342,8 @@
     let guideH = 0;
     let isExporting = false;
     let hasVideo = false;
+    let detectedFps = 30;
+    let videoObjectUrl = null;
 
     const inputs = {
       dockWidth: document.getElementById('dockWidth'),
@@ -354,6 +381,10 @@
       guideOverlay.style.display = (!isExporting && guideLoaded && inputs.showGuide.checked) ? 'block' : 'none';
     }
 
+    function getTargetFps() {
+      return fpsSelect.value === 'auto' ? detectedFps : Number(fpsSelect.value);
+    }
+
     Object.values(inputs).forEach(el => {
       el.addEventListener('input', () => {
         updateLabels();
@@ -361,28 +392,36 @@
         updateGuideVisibility();
       });
     });
+    fpsSelect.addEventListener('change', updateStatusText);
     updateLabels();
+
+    function updateStatusText() {
+      if (hasVideo && !isExporting) {
+        statusEl.textContent = `Canvas ${canvas.width}×${canvas.height} • ${video.duration.toFixed(1)}s • ${getTargetFps()} FPS (Asli: ${detectedFps} FPS)`;
+      }
+    }
 
     function syncCanvasSize() {
       if (!hasVideo && !guideLoaded) return;
 
+      let w, h;
       if (guideLoaded && inputs.matchGuideRatio.checked) {
         const ratio = guideH / guideW;
-        canvas.width = 1080;
-        canvas.height = Math.round(1080 * ratio);
+        w = 1080;
+        h = Math.round(1080 * ratio);
       } else if (hasVideo) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+        w = video.videoWidth;
+        h = video.videoHeight;
       }
 
-      // Kunci aspect-ratio CSS supaya browser HP tidak menarik gambar
+      // Pastikan dimensi selalu genap (wajib untuk H.264 encoder)
+      canvas.width = w - (w % 2);
+      canvas.height = h - (h % 2);
+
       if (canvas.width > 0 && canvas.height > 0) {
         canvas.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
       }
-
-      if (hasVideo) {
-        statusEl.textContent = `Canvas ${canvas.width}×${canvas.height} • ${Math.round(video.duration)} detik`;
-      }
+      updateStatusText();
     }
 
     function getCoverRect(srcW, srcH, dstW, dstH) {
@@ -403,18 +442,80 @@
       return { offsetX, offsetY, drawW, drawH };
     }
 
-    document.getElementById('videoInput').addEventListener('change', (e) => {
+    function snapStandardFps(fps) {
+      const standards = [24, 25, 30, 50, 60, 90, 120];
+      let best = standards[0];
+      let minDiff = Math.abs(fps - best);
+      for (const s of standards) {
+        const d = Math.abs(fps - s);
+        if (d < minDiff) {
+          minDiff = d;
+          best = s;
+        }
+      }
+      return minDiff <= 4 ? best : Math.max(15, Math.min(120, Math.round(fps)));
+    }
+
+    function detectVideoFps(vid) {
+      return new Promise((resolve) => {
+        if (!('requestVideoFrameCallback' in vid)) {
+          resolve(30);
+          return;
+        }
+
+        let frames = 0;
+        let firstTime = null;
+        let done = false;
+
+        const finish = (fps) => {
+          if (done) return;
+          done = true;
+          resolve(snapStandardFps(fps));
+        };
+
+        const timeout = setTimeout(() => finish(30), 1800);
+
+        const onFrame = (now, metadata) => {
+          if (done) return;
+          if (firstTime === null) {
+            firstTime = metadata.mediaTime;
+            frames = 0;
+          } else {
+            frames++;
+            const elapsed = metadata.mediaTime - firstTime;
+            if (elapsed >= 0.45 && frames >= 5) {
+              clearTimeout(timeout);
+              finish(frames / elapsed);
+              return;
+            }
+          }
+          vid.requestVideoFrameCallback(onFrame);
+        };
+
+        vid.requestVideoFrameCallback(onFrame);
+      });
+    }
+
+    document.getElementById('videoInput').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
 
-      video.src = URL.createObjectURL(file);
+      if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
+      videoObjectUrl = URL.createObjectURL(file);
+      video.src = videoObjectUrl;
       video.loop = true;
-      video.onloadedmetadata = () => {
+
+      statusEl.textContent = 'Mendeteksi resolusi & FPS video...';
+
+      video.onloadedmetadata = async () => {
         hasVideo = true;
         placeholder.style.display = 'none';
-        exportBtn.disabled = false;
         syncCanvasSize();
-        video.play();
+        await video.play();
+        detectedFps = await detectVideoFps(video);
+        exportBtn.disabled = false;
+        fpsSelect.options[0].textContent = `Auto (${detectedFps} FPS terdeteksi)`;
+        updateStatusText();
       };
     });
 
@@ -448,403 +549,103 @@
       context.closePath();
     }
 
-    function renderFrame() {
+    function renderOnce() {
       const W = canvas.width;
       const H = canvas.height;
+      if (W <= 0 || H <= 0) return;
 
-      if (W > 0 && H > 0) {
-        // 1. Video background (cover)
-        if (hasVideo && video.readyState >= 2) {
-          const r = getCoverRect(video.videoWidth, video.videoHeight, W, H);
-          ctx.drawImage(video, r.offsetX, r.offsetY, r.drawW, r.drawH);
-        } else {
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(0, 0, W, H);
-        }
-
-        // 2. Dimensi dock
-        const dW = (Number(inputs.dockWidth.value) / 100) * W;
-        const dH = (Number(inputs.dockHeight.value) / 100) * H;
-        const dX = (W - dW) / 2;
-        const dY = H - dH - (Number(inputs.dockBottom.value) / 100) * H;
-        const scale = W / 1080;
-        const dR = Number(inputs.dockRadius.value) * scale;
-
-        // 3. Soft shadow
-        ctx.save();
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
-        ctx.shadowBlur = 22 * scale;
-        ctx.shadowOffsetY = 8 * scale;
-        drawRoundedRect(ctx, dX, dY, dW, dH, dR);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.01)';
-        ctx.fill();
-        ctx.restore();
-
-        // 4. Super-fast offscreen downscaled blur khusus area dock
-        ctx.save();
-        drawRoundedRect(ctx, dX, dY, dW, dH, dR);
-        ctx.clip();
-
-        if (hasVideo && video.readyState >= 2) {
-          const ds = 0.25; // Downscale 4x -> sangat cepat & smooth
-          const bW = Math.max(16, Math.round(dW * ds));
-          const bH = Math.max(16, Math.round(dH * ds));
-          if (blurCanvas.width !== bW || blurCanvas.height !== bH) {
-            blurCanvas.width = bW;
-            blurCanvas.height = bH;
-          }
-
-          const blurPx = (Number(inputs.glassBlur.value) * scale) * ds;
-          const bright = Number(inputs.glassBright.value);
-          const sat = Number(inputs.glassSat.value);
-
-          blurCtx.filter = `blur(${blurPx}px) brightness(${bright}%) saturate(${sat}%)`;
-          blurCtx.drawImage(canvas, dX, dY, dW, dH, 0, 0, bW, bH);
-          blurCtx.filter = 'none';
-
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(blurCanvas, 0, 0, bW, bH, dX, dY, dW, dH);
-        }
-
-        // 5. Glass tint gradasi
-        const op = Number(inputs.glassOpacity.value) / 100;
-        const grad = ctx.createLinearGradient(dX, dY, dX, dY + dH);
-        grad.addColorStop(0, `rgba(255, 255, 255, ${op * 1.45})`);
-        grad.addColorStop(0.5, `rgba(255, 255, 255, ${op * 0.55})`);
-        grad.addColorStop(1, `rgba(255, 255, 255, ${op * 0.95})`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(dX, dY, dW, dH);
-
-        // Inner top highlight
-        const topGlow = ctx.createLinearGradient(dX, dY, dX, dY + dH * 0.22);
-        topGlow.addColorStop(0, `rgba(255, 255, 255, ${(Number(inputs.glassBorder.value) / 100) * 0.55})`);
-        topGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = topGlow;
-        ctx.fillRect(dX, dY, dW, dH * 0.22);
-        ctx.restore();
-
-        // 6. Rim light / border
-        const bAlpha = Number(inputs.glassBorder.value) / 100;
-        if (bAlpha > 0) {
-          ctx.save();
-          drawRoundedRect(ctx, dX, dY, dW, dH, dR);
-          const strokeGrad = ctx.createLinearGradient(dX, dY, dX + dW, dY + dH);
-          strokeGrad.addColorStop(0, `rgba(255, 255, 255, ${bAlpha * 0.95})`);
-          strokeGrad.addColorStop(0.5, `rgba(255, 255, 255, ${bAlpha * 0.22})`);
-          strokeGrad.addColorStop(1, `rgba(255, 255, 255, ${bAlpha * 0.7})`);
-          ctx.strokeStyle = strokeGrad;
-          ctx.lineWidth = Math.max(1.2, 2.2 * scale);
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
-
-      requestAnimationFrame(renderFrame);
-    }
-    requestAnimationFrame(renderFrame);
-
-    function pickMimeType() {
-      const types = [
-        'video/mp4;codecs=avc1.42E01E',
-        'video/mp4',
-        'video/webm;codecs=vp9',
-        'video/webm;codecs=vp8',
-        'video/webm'
-      ];
-      return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
-    }
-
-    exportBtn.addEventListener('click', () => {
-      if (!hasVideo || isExporting) return;
-
-      isExporting = true;
-      updateGuideVisibility();
-      exportBtn.disabled = true;
-      progressWrap.style.display = 'block';
-      progressBar.style.width = '0%';
-
-      const mimeType = pickMimeType();
-      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-      const stream = canvas.captureStream(30);
-      const recorder = new MediaRecorder(stream, {
-        mimeType: mimeType || undefined,
-        videoBitsPerSecond: 8_000_000
-      });
-
-      const chunks = [];
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: mimeType || `video/${ext}` });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `liquid-glass-wallpaper.${ext}`;
-        a.click();
-
-        isExporting = false;
-        updateGuideVisibility();
-        exportBtn.disabled = false;
-        video.loop = true;
-        video.play();
-        progressBar.style.width = '100%';
-        statusEl.textContent = `Selesai! File .${ext} terunduh.`;
-      };
-
-      video.pause();
-      video.loop = false;
-      video.currentTime = 0;
-
-      video.onseeked = () => {
-        video.onseeked = null;
-        recorder.start();
-        video.play();
-        statusEl.textContent = `Merekam... (${Math.round(video.duration)}s) jangan tutup tab`;
-
-        const timer = setInterval(() => {
-          const pct = Math.min(100, (video.currentTime / video.duration) * 100);
-          progressBar.style.width = `${pct}%`;
-          if (video.ended || !isExporting) clearInterval(timer);
-        }, 100);
-
-        video.onended = () => {
-          video.onended = null;
-          if (recorder.state === 'recording') recorder.stop();
-        };
-      };
-    });
-  </script>
-</body>
-</html>
-as.height} • ${Math.round(video.duration)} detik`;
-      }
-    }
-
-    // Gambar media dengan mode "cover" agar tidak pernah gepeng/ketarik
-    function drawCover(context, source, srcW, srcH, dstW, dstH) {
-      const srcRatio = srcW / srcH;
-      const dstRatio = dstW / dstH;
-      let drawW, drawH, offsetX, offsetY;
-
-      if (srcRatio > dstRatio) {
-        drawH = dstH;
-        drawW = srcW * (dstH / srcH);
-        offsetX = (dstW - drawW) / 2;
-        offsetY = 0;
+      // 1. Video background (cover)
+      if (hasVideo && video.readyState >= 2) {
+        const r = getCoverRect(video.videoWidth, video.videoHeight, W, H);
+        ctx.drawImage(video, r.offsetX, r.offsetY, r.drawW, r.drawH);
       } else {
-        drawW = dstW;
-        drawH = srcH * (dstW / srcW);
-        offsetX = 0;
-        offsetY = (dstH - drawH) / 2;
-      }
-      context.drawImage(source, offsetX, offsetY, drawW, drawH);
-    }
-
-    document.getElementById('videoInput').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-
-      video.src = URL.createObjectURL(file);
-      video.loop = true;
-      video.onloadedmetadata = () => {
-        hasVideo = true;
-        placeholder.style.display = 'none';
-        exportBtn.disabled = false;
-        syncCanvasSize();
-        video.play();
-      };
-    });
-
-    document.getElementById('guideInput').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const img = new Image();
-      img.onload = () => {
-        guideImg = img;
-        placeholder.style.display = 'none';
-        document.getElementById('guideToggleRow').style.display = 'flex';
-        document.getElementById('matchRatioRow').style.display = 'flex';
-        inputs.showGuide.checked = true;
-        inputs.matchGuideRatio.checked = true;
-        syncCanvasSize();
-      };
-      img.src = URL.createObjectURL(file);
-    });
-
-    function drawRoundedRect(context, x, y, w, h, r) {
-      const radius = Math.min(r, w / 2, h / 2);
-      context.beginPath();
-      context.moveTo(x + radius, y);
-      context.arcTo(x + w, y, x + w, y + h, radius);
-      context.arcTo(x + w, y + h, x, y + h, radius);
-      context.arcTo(x, y + h, x, y, radius);
-      context.arcTo(x, y, x + w, y, radius);
-      context.closePath();
-    }
-
-    function renderFrame() {
-      const W = canvas.width;
-      const H = canvas.height;
-
-      if (W > 0 && H > 0) {
-        ctx.clearRect(0, 0, W, H);
-
-        // 1. Video background (auto cover, anti-ketarik)
-        if (hasVideo && video.readyState >= 2) {
-          drawCover(ctx, video, video.videoWidth, video.videoHeight, W, H);
-        } else {
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(0, 0, W, H);
-        }
-
-        // 2. Dimensi dock
-        const dW = (Number(inputs.dockWidth.value) / 100) * W;
-        const dH = (Number(inputs.dockHeight.value) / 100) * H;
-        const dX = (W - dW) / 2;
-        const dY = H - dH - (Number(inputs.dockBottom.value) / 100) * H;
-        const scale = W / 1080;
-        const dR = Number(inputs.dockRadius.value) * scale;
-
-        // 3. Soft shadow
-        ctx.save();
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
-        ctx.shadowBlur = 24 * scale;
-        ctx.shadowOffsetY = 8 * scale;
-        drawRoundedRect(ctx, dX, dY, dW, dH, dR);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.01)';
-        ctx.fill();
-        ctx.restore();
-
-        // 4. Real-time blur area dock
-        ctx.save();
-        drawRoundedRect(ctx, dX, dY, dW, dH, dR);
-        ctx.clip();
-
-        if (hasVideo && video.readyState >= 2) {
-          const blurPx = Number(inputs.glassBlur.value) * scale;
-          const bright = Number(inputs.glassBright.value);
-          const sat = Number(inputs.glassSat.value);
-          ctx.filter = `blur(${blurPx}px) brightness(${bright}%) saturate(${sat}%)`;
-          drawCover(ctx, video, video.videoWidth, video.videoHeight, W, H);
-          ctx.filter = 'none';
-        }
-
-        // 5. Glass tint gradasi
-        const op = Number(inputs.glassOpacity.value) / 100;
-        const grad = ctx.createLinearGradient(dX, dY, dX, dY + dH);
-        grad.addColorStop(0, `rgba(255, 255, 255, ${op * 1.45})`);
-        grad.addColorStop(0.5, `rgba(255, 255, 255, ${op * 0.55})`);
-        grad.addColorStop(1, `rgba(255, 255, 255, ${op * 0.95})`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(dX, dY, dW, dH);
-
-        // Inner top highlight
-        const topGlow = ctx.createLinearGradient(dX, dY, dX, dY + dH * 0.22);
-        topGlow.addColorStop(0, `rgba(255, 255, 255, ${(Number(inputs.glassBorder.value) / 100) * 0.55})`);
-        topGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = topGlow;
-        ctx.fillRect(dX, dY, dW, dH * 0.22);
-        ctx.restore();
-
-        // 6. Rim light / border
-        const bAlpha = Number(inputs.glassBorder.value) / 100;
-        if (bAlpha > 0) {
-          ctx.save();
-          drawRoundedRect(ctx, dX, dY, dW, dH, dR);
-          const strokeGrad = ctx.createLinearGradient(dX, dY, dX + dW, dY + dH);
-          strokeGrad.addColorStop(0, `rgba(255, 255, 255, ${bAlpha * 0.95})`);
-          strokeGrad.addColorStop(0.5, `rgba(255, 255, 255, ${bAlpha * 0.22})`);
-          strokeGrad.addColorStop(1, `rgba(255, 255, 255, ${bAlpha * 0.7})`);
-          ctx.strokeStyle = strokeGrad;
-          ctx.lineWidth = Math.max(1.2, 2.2 * scale);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // 7. Guide screenshot (anti-ketarik, hilang saat export)
-        if (!isExporting && guideImg && inputs.showGuide.checked) {
-          ctx.save();
-          ctx.globalAlpha = 0.42;
-          drawCover(ctx, guideImg, guideImg.naturalWidth, guideImg.naturalHeight, W, H);
-          ctx.restore();
-        }
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, W, H);
       }
 
-      requestAnimationFrame(renderFrame);
+      // 2. Dimensi dock
+      const dW = (Number(inputs.dockWidth.value) / 100) * W;
+      const dH = (Number(inputs.dockHeight.value) / 100) * H;
+      const dX = (W - dW) / 2;
+      const dY = H - dH - (Number(inputs.dockBottom.value) / 100) * H;
+      const scale = W / 1080;
+      const dR = Number(inputs.dockRadius.value) * scale;
+
+      // 3. Soft shadow
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+      ctx.shadowBlur = 22 * scale;
+      ctx.shadowOffsetY = 8 * scale;
+      drawRoundedRect(ctx, dX, dY, dW, dH, dR);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.01)';
+      ctx.fill();
+      ctx.restore();
+
+      // 4. Downscaled blur khusus area dock
+      ctx.save();
+      drawRoundedRect(ctx, dX, dY, dW, dH, dR);
+      ctx.clip();
+
+      if (hasVideo && video.readyState >= 2) {
+        const ds = 0.25;
+        const bW = Math.max(16, Math.round(dW * ds));
+        const bH = Math.max(16, Math.round(dH * ds));
+        if (blurCanvas.width !== bW || blurCanvas.height !== bH) {
+          blurCanvas.width = bW;
+          blurCanvas.height = bH;
+        }
+
+        const blurPx = (Number(inputs.glassBlur.value) * scale) * ds;
+        const bright = Number(inputs.glassBright.value);
+        const sat = Number(inputs.glassSat.value);
+
+        blurCtx.filter = `blur(${blurPx}px) brightness(${bright}%) saturate(${sat}%)`;
+        blurCtx.drawImage(canvas, dX, dY, dW, dH, 0, 0, bW, bH);
+        blurCtx.filter = 'none';
+
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(blurCanvas, 0, 0, bW, bH, dX, dY, dW, dH);
+      }
+
+      // 5. Glass tint gradasi
+      const op = Number(inputs.glassOpacity.value) / 100;
+      const grad = ctx.createLinearGradient(dX, dY, dX, dY + dH);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${op * 1.45})`);
+      grad.addColorStop(0.5, `rgba(255, 255, 255, ${op * 0.55})`);
+      grad.addColorStop(1, `rgba(255, 255, 255, ${op * 0.95})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(dX, dY, dW, dH);
+
+      const topGlow = ctx.createLinearGradient(dX, dY, dX, dY + dH * 0.22);
+      topGlow.addColorStop(0, `rgba(255, 255, 255, ${(Number(inputs.glassBorder.value) / 100) * 0.55})`);
+      topGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = topGlow;
+      ctx.fillRect(dX, dY, dW, dH * 0.22);
+      ctx.restore();
+
+      // 6. Rim light / border
+      const bAlpha = Number(inputs.glassBorder.value) / 100;
+      if (bAlpha > 0) {
+        ctx.save();
+        drawRoundedRect(ctx, dX, dY, dW, dH, dR);
+        const strokeGrad = ctx.createLinearGradient(dX, dY, dX + dW, dY + dH);
+        strokeGrad.addColorStop(0, `rgba(255, 255, 255, ${bAlpha * 0.95})`);
+        strokeGrad.addColorStop(0.5, `rgba(255, 255, 255, ${bAlpha * 0.22})`);
+        strokeGrad.addColorStop(1, `rgba(255, 255, 255, ${bAlpha * 0.7})`);
+        ctx.strokeStyle = strokeGrad;
+        ctx.lineWidth = Math.max(1.2, 2.2 * scale);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
-    requestAnimationFrame(renderFrame);
 
-    function pickMimeType() {
-      const types = [
-        'video/mp4;codecs=avc1.42E01E',
-        'video/mp4',
-        'video/webm;codecs=vp9',
-        'video/webm;codecs=vp8',
-        'video/webm'
-      ];
-      return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+    function previewLoop() {
+      if (!isExporting) renderOnce();
+      requestAnimationFrame(previewLoop);
     }
+    requestAnimationFrame(previewLoop);
 
-    exportBtn.addEventListener('click', () => {
-      if (!hasVideo || isExporting) return;
-
-      isExporting = true;
-      exportBtn.disabled = true;
-      progressWrap.style.display = 'block';
-      progressBar.style.width = '0%';
-
-      const mimeType = pickMimeType();
-      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-      const stream = canvas.captureStream(60);
-      const recorder = new MediaRecorder(stream, {
-        mimeType: mimeType || undefined,
-        videoBitsPerSecond: 12_000_000
-      });
-
-      const chunks = [];
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: mimeType || `video/${ext}` });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `liquid-glass-wallpaper.${ext}`;
-        a.click();
-
-        isExporting = false;
-        exportBtn.disabled = false;
-        video.loop = true;
-        video.play();
-        progressBar.style.width = '100%';
-        statusEl.textContent = `Selesai! File .${ext} terunduh.`;
-      };
-
-      video.pause();
-      video.loop = false;
-      video.currentTime = 0;
-
-      video.onseeked = () => {
-        video.onseeked = null;
-        recorder.start();
-        video.play();
-        statusEl.textContent = `Merekam... (${Math.round(video.duration)}s) jangan tutup tab`;
-
-        const timer = setInterval(() => {
-          const pct = Math.min(100, (video.currentTime / video.duration) * 100);
-          progressBar.style.width = `${pct}%`;
-          if (video.ended || !isExporting) clearInterval(timer);
-        }, 100);
-
-        video.onended = () => {
-          video.onended = null;
-          if (recorder.state === 'recording') recorder.stop();
-        };
-      };
-    });
-  </script>
-</body>
-</html>
+    function seekVideoTo(vid, time) {
+      return new Promise((resolve) => {
+        if (Math.abs(vid.current
