@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Liquid Glass Dock Video Studio</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #141821;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(20, 24, 33, 0.85);
+      backdrop-filter: blur(12px);
+    }
+
+    header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.2px; }
+    header span { font-size: 12px; color: var(--muted); }
+
+    .layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 20px;
+      padding: 20px;
+      max-width: 1280px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .preview-area {
+      background: #06070a;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      min-height: 460px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    canvas {
+      max-width: 100%;
+      max-height: 75vh;
+      border-radius: 12px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      background: #000;
+    }
+
+    .placeholder {
+      position: absolute;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+      pointer-events: none;
+    }
+
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      height: fit-content;
+    }
+
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    .btn, .file-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      transition: 0.15s ease;
+      text-align: center;
+    }
+
+    .btn:hover, .file-label:hover { background: rgba(255, 255, 255, 0.12); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #06131f;
+      border: none;
+      width: 100%;
+      padding: 12px;
+      font-size: 14px;
+    }
+
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    input[type="file"] { display: none; }
+
+    .group { display: flex; flex-direction: column; gap: 6px; }
+    .group label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .group label b { color: var(--text); font-weight: 500; }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .divider { height: 1px; background: var(--border); margin: 2px 0; }
+
+    .status {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      min-height: 16px;
+    }
+
+    .progress-wrap {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+      display: none;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.1s linear;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Liquid Glass Dock Studio</h1>
+    <span>100% Client-Side • GitHub Pages Ready</span>
+  </header>
+
+  <main class="layout">
+    <section class="preview-area">
+      <div class="placeholder" id="placeholder">Import video wallpaper kamu untuk mulai preview</div>
+      <canvas id="canvas"></canvas>
+    </section>
+
+    <aside class="controls">
+      <div class="btn-row">
+        <label class="file-label">
+          Import Video
+          <input type="file" id="videoInput" accept="video/*" />
+        </label>
+        <label class="file-label">
+          Guide Screenshot
+          <input type="file" id="guideInput" accept="image/*" />
+        </label>
+      </div>
+
+      <div class="toggle-row" id="guideToggleRow" style="display:none;">
+        <span>Tampilkan Guide (Otomatis hilang saat export)</span>
+        <input type="checkbox" id="showGuide" checked />
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="group">
+        <label>Lebar Dock <b id="valWidth">90%</b></label>
+        <input type="range" id="dockWidth" min="40" max="98" value="90" />
+      </div>
+
+      <div class="group">
+        <label>Tinggi Dock <b id="valHeight">9.5%</b></label>
+        <input type="range" id="dockHeight" min="4" max="20" step="0.5" value="9.5" />
+      </div>
+
+      <div class="group">
+        <label>Jarak dari Bawah <b id="valBottom">3.2%</b></label>
+        <input type="range" id="dockBottom" min="0" max="20" step="0.2" value="3.2" />
+      </div>
+
+      <div class="group">
+        <label>Corner Radius <b id="valRadius">34px</b></label>
+        <input type="range" id="dockRadius" min="0" max="80" value="34" />
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="group">
+        <label>Blur Kaca <b id="valBlur">24px</b></label>
+        <input type="range" id="glassBlur" min="0" max="60" value="24" />
+      </div>
+
+      <div class="group">
+        <label>Opacity Kaca (Tint) <b id="valOpacity">18%</b></label>
+        <input type="range" id="glassOpacity" min="0" max="50" value="18" />
+      </div>
+
+      <div class="group">
+        <label>Rim Light / Border <b id="valBorder">45%</b></label>
+        <input type="range" id="glassBorder" min="0" max="100" value="45" />
+      </div>
+
+      <div class="group">
+        <label>Kecerahan (Brightness) <b id="valBright">108%</b></label>
+        <input type="range" id="glassBright" min="70" max="150" value="108" />
+      </div>
+
+      <div class="group">
+        <label>Saturasi <b id="valSat">135%</b></label>
+        <input type="range" id="glassSat" min="80" max="200" value="135" />
+      </div>
+
+      <div class="divider"></div>
+
+      <button class="btn btn-primary" id="exportBtn" disabled>Export Video (Full Duration)</button>
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div class="status" id="status">Belum ada video dimuat</div>
+    </aside>
+  </main>
+
+  <video id="video" playsinline muted crossorigin="anonymous" style="display:none;"></video>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const video = document.getElementById('video');
+    const placeholder = document.getElementById('placeholder');
+    const exportBtn = document.getElementById('exportBtn');
+    const statusEl = document.getElementById('status');
+    const progressWrap = document.getElementById('progressWrap');
+    const progressBar = document.getElementById('progressBar');
+
+    let guideImg = null;
+    let isExporting = false;
+    let hasVideo = false;
+
+    const inputs = {
+      dockWidth: document.getElementById('dockWidth'),
+      dockHeight: document.getElementById('dockHeight'),
+      dockBottom: document.getElementById('dockBottom'),
+      dockRadius: document.getElementById('dockRadius'),
+      glassBlur: document.getElementById('glassBlur'),
+      glassOpacity: document.getElementById('glassOpacity'),
+      glassBorder: document.getElementById('glassBorder'),
+      glassBright: document.getElementById('glassBright'),
+      glassSat: document.getElementById('glassSat'),
+      showGuide: document.getElementById('showGuide')
+    };
+
+    const labels = {
+      valWidth: () => `${inputs.dockWidth.value}%`,
+      valHeight: () => `${inputs.dockHeight.value}%`,
+      valBottom: () => `${inputs.dockBottom.value}%`,
+      valRadius: () => `${inputs.dockRadius.value}px`,
+      valBlur: () => `${inputs.glassBlur.value}px`,
+      valOpacity: () => `${inputs.glassOpacity.value}%`,
+      valBorder: () => `${inputs.glassBorder.value}%`,
+      valBright: () => `${inputs.glassBright.value}%`,
+      valSat: () => `${inputs.glassSat.value}%`
+    };
+
+    function updateLabels() {
+      Object.entries(labels).forEach(([id, fn]) => {
+        document.getElementById(id).textContent = fn();
+      });
+    }
+
+    Object.values(inputs).forEach(el => el.addEventListener('input', updateLabels));
+    updateLabels();
+
+    document.getElementById('videoInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const url = URL.createObjectURL(file);
+      video.src = url;
+      video.loop = true;
+      video.onloadedmetadata = () => {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        hasVideo = true;
+        placeholder.style.display = 'none';
+        exportBtn.disabled = false;
+        video.play();
+        const dur = Math.round(video.duration);
+        statusEl.textContent = `Siap • ${video.videoWidth}×${video.videoHeight} • ${dur} detik`;
+      };
+    });
+
+    document.getElementById('guideInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const img = new Image();
+      img.onload = () => {
+        guideImg = img;
+        document.getElementById('guideToggleRow').style.display = 'flex';
+        inputs.showGuide.checked = true;
+      };
+      img.src = URL.createObjectURL(file);
+    });
+
+    function drawRoundedRect(context, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      context.beginPath();
+      context.moveTo(x + radius, y);
+      context.arcTo(x + w, y, x + w, y + h, radius);
+      context.arcTo(x + w, y + h, x, y + h, radius);
+      context.arcTo(x, y + h, x, y, radius);
+      context.arcTo(x, y, x + w, y, radius);
+      context.closePath();
+    }
+
+    function renderFrame() {
+      if (hasVideo && video.readyState >= 2) {
+        const W = canvas.width;
+        const H = canvas.height;
+
+        // 1. Background video penuh
+        ctx.drawImage(video, 0, 0, W, H);
+
+        // 2. Hitung dimensi dock
+        const dW = (Number(inputs.dockWidth.value) / 100) * W;
+        const dH = (Number(inputs.dockHeight.value) / 100) * H;
+        const dX = (W - dW) / 2;
+        const dY = H - dH - (Number(inputs.dockBottom.value) / 100) * H;
+        const scale = Math.min(W, H) / 1080;
+        const dR = Number(inputs.dockRadius.value) * (scale || 1);
+
+        // 3. Soft drop shadow di bawah dock
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+        ctx.shadowBlur = 24 * (scale || 1);
+        ctx.shadowOffsetY = 8 * (scale || 1);
+        drawRoundedRect(ctx, dX, dY, dW, dH, dR);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.01)';
+        ctx.fill();
+        ctx.restore();
+
+        // 4. Real-time blur area dock dari video di belakangnya
+        ctx.save();
+        drawRoundedRect(ctx, dX, dY, dW, dH, dR);
+        ctx.clip();
+
+        const blurPx = Number(inputs.glassBlur.value) * (scale || 1);
+        const bright = Number(inputs.glassBright.value);
+        const sat = Number(inputs.glassSat.value);
+        ctx.filter = `blur(${blurPx}px) brightness(${bright}%) saturate(${sat}%)`;
+        ctx.drawImage(video, 0, 0, W, H);
+        ctx.filter = 'none';
+
+        // 5. Glass tint gradasi (efek pantulan cahaya Liquid Glass)
+        const op = Number(inputs.glassOpacity.value) / 100;
+        const grad = ctx.createLinearGradient(dX, dY, dX, dY + dH);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${op * 1.45})`);
+        grad.addColorStop(0.5, `rgba(255, 255, 255, ${op * 0.55})`);
+        grad.addColorStop(1, `rgba(255, 255, 255, ${op * 0.95})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(dX, dY, dW, dH);
+
+        // Inner top highlight
+        const topGlow = ctx.createLinearGradient(dX, dY, dX, dY + dH * 0.22);
+        topGlow.addColorStop(0, `rgba(255, 255, 255, ${(Number(inputs.glassBorder.value) / 100) * 0.55})`);
+        topGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = topGlow;
+        ctx.fillRect(dX, dY, dW, dH * 0.22);
+        ctx.restore();
+
+        // 6. Rim light / border kaca
+        const bAlpha = Number(inputs.glassBorder.value) / 100;
+        if (bAlpha > 0) {
+          ctx.save();
+          drawRoundedRect(ctx, dX, dY, dW, dH, dR);
+          const strokeGrad = ctx.createLinearGradient(dX, dY, dX + dW, dY + dH);
+          strokeGrad.addColorStop(0, `rgba(255, 255, 255, ${bAlpha * 0.95})`);
+          strokeGrad.addColorStop(0.5, `rgba(255, 255, 255, ${bAlpha * 0.22})`);
+          strokeGrad.addColorStop(1, `rgba(255, 255, 255, ${bAlpha * 0.7})`);
+          ctx.strokeStyle = strokeGrad;
+          ctx.lineWidth = Math.max(1.2, 2.2 * (scale || 1));
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 7. Guide screenshot (tidak ikut direkam saat export)
+        if (!isExporting && guideImg && inputs.showGuide.checked) {
+          ctx.save();
+          ctx.globalAlpha = 0.4;
+          ctx.drawImage(guideImg, 0, 0, W, H);
+          ctx.restore();
+        }
+      }
+
+      requestAnimationFrame(renderFrame);
+    }
+    requestAnimationFrame(renderFrame);
+
+    function pickMimeType() {
+      const types = [
+        'video/mp4;codecs=avc1.42E01E',
+        'video/mp4',
+        'video/webm;codecs=vp9',
+        'video/webm;codecs=vp8',
+        'video/webm'
+      ];
+      return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+    }
+
+    exportBtn.addEventListener('click', () => {
+      if (!hasVideo || isExporting) return;
+
+      isExporting = true;
+      exportBtn.disabled = true;
+      progressWrap.style.display = 'block';
+      progressBar.style.width = '0%';
+
+      const mimeType = pickMimeType();
+      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+      const stream = canvas.captureStream(60);
+      const recorder = new MediaRecorder(stream, {
+        mimeType: mimeType || undefined,
+        videoBitsPerSecond: 12_000_000
+      });
+
+      const chunks = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: mimeType || `video/${ext}` });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `liquid-glass-wallpaper.${ext}`;
+        a.click();
+
+        isExporting = false;
+        exportBtn.disabled = false;
+        video.loop = true;
+        video.play();
+        progressBar.style.width = '100%';
+        statusEl.textContent = `Selesai! File .${ext} terunduh.`;
+      };
+
+      // Reset ke detik 0 tanpa loop untuk durasi penuh
+      video.pause();
+      video.loop = false;
+      video.currentTime = 0;
+
+      video.onseeked = () => {
+        video.onseeked = null;
+        recorder.start();
+        video.play();
+        statusEl.textContent = `Merekam... (${Math.round(video.duration)}s) jangan tutup tab`;
+
+        const timer = setInterval(() => {
+          const pct = Math.min(100, (video.currentTime / video.duration) * 100);
+          progressBar.style.width = `${pct}%`;
+          if (video.ended || !isExporting) clearInterval(timer);
+        }, 100);
+
+        video.onended = () => {
+          video.onended = null;
+          if (recorder.state === 'recording') recorder.stop();
+        };
+      };
+    });
+  </script>
+</body>
+</html>
